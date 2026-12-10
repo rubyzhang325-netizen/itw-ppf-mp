@@ -6,8 +6,23 @@ const ROLE_NAME = { guest: '游客', member: '普通会员', certified: '认证�
 // 内容的访问级别：public 所有人 / registered 已注册 / certified 认证会员及以上 / staff 内部员工
 const ACCESS_LEVEL = { public: 0, registered: 1, certified: 2, staff: 3 }
 
-function getUser() {
+function getRegisteredUser() {
   return wx.getStorageSync('user') || { role: 'guest' }
+}
+
+function getUser() {
+  const role = wx.getStorageSync('previewRole')
+  return typeof role === 'string' && Object.prototype.hasOwnProperty.call(ROLE_LEVEL, role)
+    ? { role, name: '演示用户', preview: true }
+    : getRegisteredUser()
+}
+
+function setPreviewRole(role) {
+  wx.setStorageSync('previewRole', role)
+}
+
+function clearPreviewRole() {
+  wx.removeStorageSync('previewRole')
 }
 
 function setUser(user) {
@@ -34,4 +49,4 @@ function lockFor(access) {
   return { pre: '完成', link: '身份认证', post: '解锁更多权益', url: '/pages/register/register?role=certified' }
 }
 
-module.exports = { ROLE_NAME, getUser, setUser, can, lockFor }
+module.exports = { ROLE_NAME, getUser, getRegisteredUser, setUser, setPreviewRole, clearPreviewRole, can, lockFor }

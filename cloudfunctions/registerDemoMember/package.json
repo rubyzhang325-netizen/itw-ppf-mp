@@ -1,0 +1,10 @@
+{
+  "name": "itw-register-demo-member",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "dependencies": {
+    "@cloudbase/node-sdk": "^3.7.0",
+    "wx-server-sdk": "^3.0.1"
+  }
+}

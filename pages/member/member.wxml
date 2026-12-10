@@ -81,5 +81,6 @@
   <view class="debug-roles">
     <view wx:for="{{roles}}" wx:key="key" class="d-role {{user.role === item.key ? 'on' : ''}}" bindtap="switchRole" data-role="{{item.key}}">{{item.name}}</view>
   </view>
+  <button wx:if="{{user.preview}}" bindtap="clearPreviewRole">退出身份预览</button>
 </view>
 <float-bar />

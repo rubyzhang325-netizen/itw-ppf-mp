@@ -21,7 +21,11 @@ Page({
 
   onAvatar(e) { this.save({ avatar: e.detail.avatarUrl }) },
   onNick(e) { this.save({ nickname: e.detail.value }) },
-  save(patch) { auth.setUser(Object.assign(auth.getUser(), patch)); this.load() },
+  save(patch) {
+    if (auth.getUser().preview) return
+    auth.setUser(Object.assign(auth.getRegisteredUser(), patch))
+    this.load()
+  },
 
   showIdentity() {
     const u = this.data.user
@@ -40,10 +44,11 @@ Page({
   toInquiry() { wx.navigateTo({ url: '/pages/inquiry/inquiry' }) },
   toDealer() { wx.navigateTo({ url: '/pages/dealer/dealer' }) },
 
+  clearPreviewRole() { auth.clearPreviewRole(); this.load() },
+
   switchRole(e) {
     const role = e.currentTarget.dataset.role
-    const user = role === 'guest' ? { role } : Object.assign(auth.getUser(), { role, certStatus: '', name: auth.getUser().name || '测试用户' })
-    auth.setUser(user)
+    auth.setPreviewRole(role)
     this.load()
     wx.showToast({ title: '已切换为' + auth.ROLE_NAME[role], icon: 'none' })
   }

@@ -7,7 +7,7 @@
 
   <view class="form">
     <view class="form-row {{item.type === 'industries' ? 'market-row' : ''}}" wx:for="{{fields}}" wx:key="key">
-      <view class="form-label">{{item.label}}<text wx:if="{{item.required && !allowEmpty}}" class="req">*</text></view>
+      <view class="form-label">{{item.label}}<text wx:if="{{item.required}}" class="req">*</text></view>
 
       <block wx:if="{{item.type === 'industries'}}">
         <market-selector value="{{form.industrySelections}}" bind:change="onIndustries" />
@@ -20,13 +20,12 @@
       </block>
       <block wx:else>
         <input placeholder="{{item.placeholder || '请输入' + item.label}}" value="{{form[item.key]}}"
-          type="{{item.type === 'phone' || item.type === 'code' ? 'number' : 'text'}}" bindinput="onInput" data-key="{{item.key}}" />
-        <view wx:if="{{item.type === 'code'}}" class="code-btn" bindtap="sendCode" data-target="{{item.target}}">{{countdown ? countdown + 's' : '获取验证码'}}</view>
+          type="{{item.type === 'phone' ? 'number' : 'text'}}" bindinput="onInput" data-key="{{item.key}}" />
       </block>
     </view>
   </view>
 
-  <view class="btn-primary" bindtap="submit">完成注册</view>
-  <view class="muted foot">测试阶段所有字段都可以留空直接提交</view>
+  <button class="btn-primary" bindtap="submit" loading="{{submitting}}" disabled="{{submitting}}">提交体验注册</button>
+  <view class="muted foot">体验资料仅提交到后台体验环境</view>
 </view>
 
