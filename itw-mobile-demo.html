@@ -375,6 +375,8 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); fon
 .client-view .demo-phone-roles { position:relative; z-index:30; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; padding:5px 8px; background:var(--panel); flex:none; }
 .demo-phone-roles button { padding:6px 2px; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--fg); font-size:12px; white-space:nowrap; }
 .demo-phone-roles button.on { background:#8a1538; color:#fff; border-color:#8a1538; }
+.related-record { width:100%; text-align:left; padding:10px 0; background:none; border:0; color:#8a1538; font:inherit; cursor:pointer; }
+.related-record:focus-visible { outline:2px solid #8a1538; outline-offset:3px; }
 </style>
 
 <a class="demo-mobile-shortcut" href="#demo-controls">身份切换与短信演练</a>
@@ -1234,17 +1236,34 @@ const mediaFileIds = [
   const TABS = [['index', '首页', '⌂'], ['apps', '应用库', '▦'], ['products', '产品库', '◫'], ['member', '会员中心', '☺']];
   let demoAccount = { role: 'guest' };
   let demoNotice = '';
-  const demoSource = APPS[0], demoApplication = APPS[1], demoProduct = PRODUCTS[0];
+  const demoSource = APPS[0], demoApplication = APPS[1];
   demoSource.name = '乘用车应用方案';
   demoApplication.name = '乘用车维护方案';
-  const relatedDemo = item => {
-    const entries = item === demoSource
-      ? [['app-detail', demoApplication, '查看关联应用'], ['product-detail', demoProduct, '查看关联产品']]
-      : item === demoProduct ? [['app-detail', demoApplication, '前往应用库 · 查看关联应用']] : [];
-    const buttons = entries.filter(([, target]) => can(target.access)).map(([page,target,label]) =>
-      `<button class="file" data-go="${page}" data-q="${esc(JSON.stringify({id:target.id}))}"><strong>${label}</strong><div>${esc(target.name)} ›</div></button>`).join('');
-    return buttons ? `<div class="st">关联跳转 · 演示</div><div class="g2 demo-links">${buttons}</div>` : '';
+  demoSource.targetApplication = demoApplication.id;
+  demoSource.targetProduct = PRODUCTS[0].id;
+
+  // Sample records exercise the same target field on every product detail.
+  const industryByMarket = {
+    '交通运输行业': 'traffic', '新能源': 'traffic', '电子行业': 'electronics',
+    '工业清洗与润滑': 'fluid', '工业维修与保养': 'heavy',
+    '汽车后市场': 'auto', '船舶行业': 'marine'
   };
+  const applicationByIndustry = new Map();
+  for (const app of APPS) {
+    if (!applicationByIndustry.has(app.ind.id)) applicationByIndustry.set(app.ind.id, app);
+  }
+  for (const product of PRODUCTS) {
+    const industry = product.markets.map(market => industryByMarket[market]).find(Boolean);
+    product.targetApplication = (applicationByIndustry.get(industry) || demoApplication).id;
+  }
+
+  function relatedSection(catalog, id, page, title) {
+    const target = catalog.find(item => item.id === id && item.visible !== false);
+    if (!target || (page === 'product-detail' && !can(target.access))) return '';
+    const params = esc(JSON.stringify({id: target.id}));
+    const label = target.sub ? target.sub.name + ' · ' + target.name : target.name;
+    return `<section class="card cp"><div class="pst" style="margin-top:0">${title}</div><button type="button" class="related-record" data-go="${page}" data-q="${params}">${esc(label)}</button></section>`;
+  }
   const floatBar = (bottom) => `<div class="float" style="bottom:${bottom}px"><button class="fb" data-go="search"><span>⌕</span><span>搜索</span></button><button class="fb" data-go="favorites"><span>☆</span><span>收藏</span></button></div>`;
   const actionBar = (fav, consult) => `<div class="abar"><button class="act ${hasFav(fav.type, fav.id) ? 'on' : ''}" data-act="fav"><span>${hasFav(fav.type, fav.id) ? '★' : '☆'}</span><span>收藏</span></button><button class="act" data-act="share"><span>⇪</span><span>转发</span></button>${consult ? `<button class="cbtn" data-go="${consult}">需求咨询</button>` : ''}</div>`;
 
@@ -1338,7 +1357,8 @@ const mediaFileIds = [
           <div class="card cp"><div style="font-size:18px;font-weight:600;margin-bottom:8px">${a.name}</div><div style="color:#555;line-height:1.7;font-size:13px">${esc(a.desc)}</div></div>
           <div class="card ph app-main-media">${a.mainImageUrl ? `<img class="media-img" src="${esc(a.mainImageUrl)}" alt="${esc(a.name)}">` : '应用图示'}</div>
           ${a === demoSource && can('staff') ? '<div class="card cp"><strong>员工专属资料 · 样例</strong><p>内部产品培训与销售支持入口。</p></div>' : ''}
-          ${relatedDemo(a)}
+          ${relatedSection(APPS, a.targetApplication, 'app-detail', '相关应用')}
+          ${relatedSection(PRODUCTS, a.targetProduct, 'product-detail', '相关产品')}
           <div class="st">相关推文</div>${articleHtml ? `<div class="hscroll">${articleHtml}</div>` : '<div class="card cp mut">相关推文待添加</div>'}
           ${can(a.access)?videoHtml(appVideos,'应用视频'):''}
 
@@ -1354,11 +1374,8 @@ const mediaFileIds = [
         return { b, series, list: all.filter(p => !series.length || p.series === series[st.cat]) };
       },
       render(st) {
-        const exampleLink = can('registered')
-          ? `<div class="pad" style="padding-block:0"><button class="file" data-go="product-detail" data-q="${esc(JSON.stringify({id:demoProduct.id}))}">查看产品跳转示例 · ${esc(demoProduct.name)}</button></div>`
-          : '';
         return `<div class="sbox"><span>⌕</span><input id="pkw" placeholder="搜索产品名称、正文、市场或行业" value="${esc(st.kw)}" data-input="pkw"></div>
-          ${exampleLink}<div id="presult">${this.results(st)}</div>`;
+          <div id="presult">${this.results(st)}</div>`;
       },
       results(st) {
         const tile = (p, sub) => `<div class="tile" data-go="product-detail" data-q='{"id":"${p.id}"}'><div class="ph">产品图</div><div class="tt">${esc(p.name)}</div><div class="ts">${esc(sub)}</div></div>`;
@@ -1389,7 +1406,7 @@ const mediaFileIds = [
             ${p.usage ? `<div class="pst">使用方法和用途</div>${txt(p.usage)}` : ''}</div>
           <div class="card cp"><div class="pst" style="margin-top:0">代码与规格</div><div class="spec mut"><span>产品代码</span><span>包装规格</span></div>${p.skus.map(x => `<div class="spec"><span>${esc(x.code || '-')}</span><span>${esc(x.size || '-')}</span></div>`).join('')}</div>
           <div class="card cp"><div class="pst" style="margin-top:0">适用市场与领域</div><div style="display:flex;flex-wrap:wrap;gap:6px">${p.markets.map(m => `<span class="ptag mk">${esc(m)}</span>`).join('')}${p.fields.map(m => `<span class="ptag">${esc(m)}</span>`).join('')}</div></div>
-          ${can(p.access)?relatedDemo(p):''}
+          ${can(p.access) ? relatedSection(APPS, p.targetApplication, 'app-detail', '相关应用') : ''}
           ${can(p.access)?videoHtml(media.productVideos(p,can).primary,'产品视频'):''}
           ${can(p.access)?`<div class="card cp supplementary-videos"><div class="pst" style="margin-top:0">更多视频资料</div>${media.productVideos(p,can).additional.length?videoHtml(media.productVideos(p,can).additional,''):'<div class="mut">暂无更多视频资料</div>'}</div>`:''}
         </div>`;
