@@ -371,6 +371,10 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); fon
   .panel { scroll-margin-top:12px; }
 }
 .client-view .demo-mobile-shortcut { display:none; }
+.demo-phone-roles { display:none; }
+.client-view .demo-phone-roles { position:relative; z-index:30; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; padding:5px 8px; background:var(--panel); flex:none; }
+.demo-phone-roles button { padding:6px 2px; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:var(--fg); font-size:12px; white-space:nowrap; }
+.demo-phone-roles button.on { background:#8a1538; color:#fff; border-color:#8a1538; }
 </style>
 
 <a class="demo-mobile-shortcut" href="#demo-controls">身份切换与短信演练</a>
@@ -451,6 +455,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); fon
       <div class="screen" id="screen">
         <div class="status"><span>9:41</span><span>●●● ▮</span></div>
         <div class="nav" id="nav"></div>
+        <div class="demo-phone-roles" id="demoPhoneRoles" role="group" aria-label="预览身份"></div>
         <div class="body" id="body"></div>
         <div class="tabbar" id="tabbar"></div>
         <div id="overlay"></div>
@@ -1235,7 +1240,7 @@ const mediaFileIds = [
   const relatedDemo = item => {
     const entries = item === demoSource
       ? [['app-detail', demoApplication, '查看关联应用'], ['product-detail', demoProduct, '查看关联产品']]
-      : item === demoProduct ? [['app-detail', demoApplication, '查看关联应用']] : [];
+      : item === demoProduct ? [['app-detail', demoApplication, '前往应用库 · 查看关联应用']] : [];
     const buttons = entries.filter(([, target]) => can(target.access)).map(([page,target,label]) =>
       `<button class="file" data-go="${page}" data-q="${esc(JSON.stringify({id:target.id}))}"><strong>${label}</strong><div>${esc(target.name)} ›</div></button>`).join('');
     return buttons ? `<div class="st">关联跳转 · 演示</div><div class="g2 demo-links">${buttons}</div>` : '';
@@ -1342,15 +1347,18 @@ const mediaFileIds = [
       }, actionBar: true },
 
     products: { title: '产品库', ppt: '7', access: 'registered', tab: true, vis: () => can('registered') ? ['all', '所有用户可见'] : ['no', '无权限用户的进入界面'],
-      init: q => ({ brand: q.brand ? Math.max(0, BRANDS.findIndex(b => b.id === q.brand)) : 0, cat: 0, kw: '', open: false }),
+      init: q => ({ brand: q.brand ? Math.max(0, BRANDS.findIndex(b => b.id === q.brand)) : 0, cat: 0, kw: '', open: false, seriesLeft: 0 }),
       list(st) {
         const b = BRANDS[st.brand], all = PRODUCTS.filter(p => p.brand === b.id);
         const series = [...new Set(all.map(p => p.series).filter(Boolean))];
         return { b, series, list: all.filter(p => !series.length || p.series === series[st.cat]) };
       },
       render(st) {
+        const exampleLink = can('registered')
+          ? `<div class="pad" style="padding-block:0"><button class="file" data-go="product-detail" data-q="${esc(JSON.stringify({id:demoProduct.id}))}">查看产品跳转示例 · ${esc(demoProduct.name)}</button></div>`
+          : '';
         return `<div class="sbox"><span>⌕</span><input id="pkw" placeholder="搜索产品名称、正文、市场或行业" value="${esc(st.kw)}" data-input="pkw"></div>
-          <div id="presult">${this.results(st)}</div>`;
+          ${exampleLink}<div id="presult">${this.results(st)}</div>`;
       },
       results(st) {
         const tile = (p, sub) => `<div class="tile" data-go="product-detail" data-q='{"id":"${p.id}"}'><div class="ph">产品图</div><div class="tt">${esc(p.name)}</div><div class="ts">${esc(sub)}</div></div>`;
@@ -1363,7 +1371,7 @@ const mediaFileIds = [
         const logo = b.logo ? `<img class="blogo" src="${b.logo}" alt="${esc(b.name)}">` : `<div class="blogo ph">${esc(b.name)}</div>`;
         const card = `<div class="card cp tap bcard" data-act="bintro">${'<div style="display:flex;align-items:center;gap:10px">' + logo + `<div><div style="font-weight:600">${esc(b.name)} ${esc(b.cn)}</div><div class="mut">${b.count} 个产品</div></div></div>`}
           ${b.intro ? `<div class="bintro ${st.open ? 'open' : ''}">${esc(b.intro)}</div><div class="more">${st.open ? '收起' : '展开品牌介绍'}</div>` : '<div class="mut" style="margin-top:8px">品牌介绍待补充</div>'}</div>`;
-        return `<div class="inav-body"><div class="left bleft">${BRANDS.map((x, i) => `<div class="ind brand ${i === st.brand ? 'on' : ''}" data-act="brand" data-i="${i}"><div>${esc(x.name)}${x.cn ? `<small>${esc(x.cn)}</small>` : ''}</div></div>`).join('')}</div><div class="bright"><div class="inav-top"><div class="subs">${series.length ? series.map((c, i) => `<div class="sub ${i === st.cat ? 'on' : ''}" data-act="cat" data-i="${i}">${esc(c)}</div>`).join('') : '<div class="sub mut">暂无产品</div>'}</div></div><div class="main">${card}<div class="g2">${list.map(p => tile(p, p.series + ' · ' + p.skus.length + ' 个规格')).join('')}</div></div></div></div>`;
+        return `<div class="inav-body"><div class="left bleft">${BRANDS.map((x, i) => `<div class="ind brand ${i === st.brand ? 'on' : ''}" data-act="brand" data-i="${i}"><div>${esc(x.name)}${x.cn ? `<small>${esc(x.cn)}</small>` : ''}</div></div>`).join('')}</div><div class="bright"><div class="inav-top"><div class="subs" id="productSeries">${series.length ? series.map((c, i) => `<div class="sub ${i === st.cat ? 'on' : ''}" data-act="cat" data-i="${i}">${esc(c)}</div>`).join('') : '<div class="sub mut">暂无产品</div>'}</div></div><div class="main">${card}<div class="g2">${list.map(p => tile(p, p.series + ' · ' + p.skus.length + ' 个规格')).join('')}</div></div></div></div>`;
       } },
 
     'product-detail': { title: '产品库', ppt: '7', access: 'registered', vis: () => can('registered') ? ['all', '所有用户可见'] : ['no', '无权限用户的进入界面'],
@@ -1680,6 +1688,8 @@ const mediaFileIds = [
     const top = body.scrollTop;
     body.innerHTML = `<div class="${teaser ? 'library-peek' : lock ? 'blurred' : ''}">${html}</div>`;
     body.scrollTop = scrollTop ? 0 : top;
+    const series = body.querySelector?.('#productSeries');
+    if (series) series.scrollLeft = f.ps.seriesLeft || 0;
     // 微信原生 tabBar 只在四个标签页显示，二级页面靠左上角返回
     const isTab = !!P.tab;
     $('tabbar').hidden = !isTab;
@@ -1692,8 +1702,15 @@ const mediaFileIds = [
 
   // ---------------- 左侧面板 ----------------
   const TOC = [['index', '首页', '2–3'], ['dealer', '成为经销商', '4'], ['apps', '应用库', '5'], ['app-detail', '应用详情', '5–6'], ['products', '产品库', '7'], ['product-detail', '产品详情', '7'], ['member', '会员中心', '8、15'], ['favorites', '我的收藏', '9'], ['kb', '专属知识库', '8、10'], ['kb-company', '公司介绍', '10–11'], ['kb-training', '产品培训', '12'], ['kb-list', '培训视频', '12', { type: 'video' }], ['kb-list', '培训文档', '13', { type: 'doc' }], ['kb-doc', 'PDF 查看', '13', { id: 'electronics-2-d0' }], ['inquiry', '需求咨询', '14'], ['register', '注册', '15'], ['search', '搜索浮窗', '全局'], ['faq', '常见问题库', '反馈4'], ['custom', '活动专题', '反馈3', { id: 'event2026' }]];
+  function roleButtons() {
+    return Object.keys(ROLE_NAME).map(role => {
+      const active = S.user.role === role;
+      return `<button type="button" class="${active ? 'on' : ''}" data-role="${role}" aria-pressed="${active}">${ROLE_NAME[role]}</button>`;
+    }).join('');
+  }
   function renderPanel(P, f) {
-    $('roleSeg').innerHTML = Object.keys(ROLE_NAME).map(r => `<button class="${S.user.role === r ? 'on' : ''}" data-role="${r}">${ROLE_NAME[r]}</button>`).join('');
+    $('demoPhoneRoles').innerHTML = roleButtons();
+    $('roleSeg').innerHTML = roleButtons();
     $('roleNote').textContent = ({guest:'游客可查看公开概览，完成注册后解锁普通会员内容。',member:'普通会员可查看产品详情，完整应用方案需认证。',certified:'认证会员可查看完整应用方案与关联资料。',staff:'员工可查看完整应用方案和员工专属资料。'})[S.user.role];
     $('demoRegistration').textContent = demoAccount.role === 'guest' ? '暂无体验注册' : '已收到演示注册 · ' + (demoAccount.certStatus === 'pending' ? '认证审核中' : demoAccount.certStatus === 'staff_pending' ? '员工申请审核中' : '普通会员');
     $('demoNotification').textContent = demoNotice || '暂无模拟通知';
@@ -1774,9 +1791,9 @@ const mediaFileIds = [
       case 'modalok': { S.overlay = null; const a = S.modalAfter; S.modalAfter = null; if (a) a(); else render(); return; }
       case 'ind': f.ps.ind = +d.i; f.ps.sub = 0; return render();
       case 'sub': f.ps.sub = +d.i; return render();
-      case 'brand': f.ps.brand = +d.i; f.ps.cat = 0; f.ps.open = false; return render();
+      case 'brand': f.ps.brand = +d.i; f.ps.cat = 0; f.ps.seriesLeft = 0; f.ps.open = false; return render();
       case 'bintro': f.ps.open = !f.ps.open; return render();
-      case 'cat': f.ps.cat = +d.i; return render();
+      case 'cat': f.ps.seriesLeft = $('productSeries')?.scrollLeft || 0; f.ps.cat = +d.i; return render();
       case 'itab': saveDraft(f); f.ps.tab = +d.i; render(); restoreDraft(f); return;
       case 'ftab': f.ps.tab = d.k; return render();
       case 'regrole': saveDraft(f); f.ps.role = d.r; render(); restoreDraft(f); return;
@@ -1802,6 +1819,10 @@ const mediaFileIds = [
       }
     }
   });
+
+  document.addEventListener('scroll', e => {
+    if (e.target.id === 'productSeries' && cur().page === 'products') cur().ps.seriesLeft = e.target.scrollLeft;
+  }, true);
 
   document.addEventListener('input', e => {
     if (e.target.id === 'demoSmsSign' || e.target.id === 'demoSmsBody') return smsPreview();
