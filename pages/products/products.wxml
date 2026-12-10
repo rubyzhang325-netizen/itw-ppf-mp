@@ -1,4 +1,6 @@
+<import src="../../utils/catalog-links.wxml" />
 <view class="{{lock ? 'library-peek' : ''}}">
+  <template wx:if="{{!lock}}" is="cloud-sources" data="{{items:cloudSources,label:'产品'}}" />
   <view class="search-box">
     <text>⌕</text>
     <input placeholder="搜索产品名称、正文、市场或行业" value="{{keyword}}" bindinput="onInput" confirm-type="search" />

@@ -62,6 +62,7 @@ ITW PPF 微信小程序的前端代码（原生 WXML / WXSS / JS）。依据原�
 1. 用[微信开发者工具](https://developers.weixin.qq.com/miniprogram/dev/devtools/download.html)「导入项目」，选择本仓库根目录。
 2. AppID 暂用测试号 `touristappid`，正式开发时在 `project.config.json` 换成 ITW 的小程序 AppID。
 3. 「会员中心」底部有测试用的身份切换，可查看不同权限下的界面。
+4. 验证微搭配置的详情跳转时，在项目根目录运行 `npm ci`，然后在微信开发者工具中选择「工具 → 构建 npm」。使用有权访问该 CloudBase 环境的实际小程序 AppID。应用库和产品库的「已关联」区域会列出有跳转配置且对当前角色可见的记录。
 
 ## 目录结构
 

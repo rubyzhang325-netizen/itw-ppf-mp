@@ -1,3 +1,6 @@
+<import src="../../utils/catalog-links.wxml" />
+<template wx:if="{{cloudMode}}" is="cloud-detail" data="{{item:cloudItem,loading:cloudLoading,error:cloudError,lock:lock}}" />
+<block wx:else>
 <view class="breadcrumb">{{crumb}}</view>
 <view class="container">
   <view wx:if="{{!restricted}}" class="card card-pad">
@@ -42,3 +45,4 @@
 
 <float-bar bottom="{{160}}" />
 
+</block>

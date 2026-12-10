@@ -1,3 +1,6 @@
+<import src="../../utils/catalog-links.wxml" />
+<template wx:if="{{cloudMode}}" is="cloud-detail" data="{{item:cloudItem,loading:cloudLoading,error:cloudError,lock:lock}}" />
+<block wx:else>
 <view class="breadcrumb">{{crumb}}</view>
 <view class="container {{lock ? 'blurred' : ''}}">
   <!-- 产品图：表里给的是文件名（如 30000.jpg），图片由 ITW 另行提供后上传到云存储 -->
@@ -43,3 +46,4 @@
 <lock-mask lock="{{lock}}" />
 <float-bar bottom="{{160}}" />
 
+</block>

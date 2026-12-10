@@ -1,0 +1,60 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const Module = require('node:module')
+const links = require('../utils/catalog-links')
+
+test('CloudBase catalog navigation uses configured IDs and respects visibility', async t => {
+  const user = { role: 'certified' }
+  global.wx = { cloud: {}, getStorageSync: () => user }
+  const apps = {
+    a: { _id: 'a', name: '来源', accessLevel: 'certified', targetApplication: { _id: 'b' }, targetProduct: 'p' },
+    b: { _id: 'b', name: '目标应用', accessLevel: 'certified', targetApplication: 'b', targetProduct: 'hidden' }
+  }
+  const products = {
+    p: { _id: 'p', name: '目标产品', accessScope: 'member', '@targetApplication': { v1: { record: { _id: 'a' } } } },
+    hidden: { _id: 'hidden', name: '隐藏产品', accessScope: 'member', visible: false }
+  }
+  const model = rows => ({
+    async get({ filter, select }) {
+      assert.equal(select.description, undefined)
+      return { data: rows[filter.where._id.$eq] }
+    },
+    async list({ pageNumber }) {
+      assert.equal(pageNumber, 1)
+      return { data: { records: Object.values(rows) } }
+    }
+  })
+  const load = Module._load
+  t.mock.method(Module, '_load', function (name, ...args) {
+    if (name === '@cloudbase/wx-cloud-client-sdk') {
+      return { init: () => ({ models: { applications: model(apps), product: model(products) } }) }
+    }
+    return load.call(this, name, ...args)
+  })
+  const page = { data: {}, setData(values) { Object.assign(this.data, values) } }
+
+  await links.showSources(page, 'app')
+  assert.deepEqual(page.data.cloudSources.map(item => item.id), ['a', 'b'])
+  await links.showDetail(page, 'app', 'a')
+  assert.deepEqual(page.data.cloudItem.links.map(item => item.url), [
+    '/pages/app-detail/app-detail?cloud=1&id=b',
+    '/pages/product-detail/product-detail?cloud=1&id=p'
+  ])
+  await links.showDetail(page, 'product', 'p')
+  assert.deepEqual(page.data.cloudItem.links.map(item => item.id), ['a'])
+  await links.showDetail(page, 'app', 'b')
+  assert.deepEqual(page.data.cloudItem.links, [])
+  await links.showDetail(page, 'app', 'missing')
+  assert.equal(page.data.cloudItem, null)
+  assert.match(page.data.cloudError, /不存在/)
+  user.role = 'member'
+  await links.showDetail(page, 'app', 'a')
+  assert.equal(page.data.cloudItem, null)
+  assert.ok(page.data.lock)
+})
+
+test('relation IDs are normalized without substituting another catalog item', () => {
+  assert.equal(links.relationId({ targetApplication: [{ _id: 'a' }] }, 'targetApplication'), 'a')
+  assert.equal(links.relationId({}, 'targetApplication'), '')
+  assert.match(links.route('product', 'a&b'), /id=a%26b$/)
+})

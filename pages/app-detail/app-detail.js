@@ -1,12 +1,18 @@
 const auth = require('../../utils/auth')
 const mock = require('../../utils/mock')
 const media = require('../../utils/resources')
+const catalogLinks = require('../../utils/catalog-links')
 const preview = require('../../utils/app-preview')
 
 Page({
   data: { app: null, crumb: '', lock: null, favItem: null, consultUrl: '' },
 
   onLoad(q) {
+    if (q.cloud === '1') {
+      this.cloudId = q.id || ''
+      this.setData({ cloudMode: true, cloudLoading: true })
+      return
+    }
     const app = mock.findApp(q.id) || mock.APPS[0]
     const crumb = [mock.industryOf(app.industryId).name, mock.subOf(app.subId).name, app.name].join(' > ')
     this.fullApp = app
@@ -14,7 +20,10 @@ Page({
     this.refreshAccess()
   },
 
-  onShow() { this.refreshAccess() },
+  onShow() {
+    if (this.cloudId !== undefined) return catalogLinks.showDetail(this, 'app', this.cloudId)
+    this.refreshAccess()
+  },
   refreshAccess() {
     if(!this.fullApp)return
     const app=this.fullApp
@@ -51,8 +60,13 @@ Page({
     wx.navigateTo({ url: '/pages/kb-doc/kb-doc?sales=1&id=' + this.data.app.achDocId })
   },
 
+  onHide() { this.catalogRequest = null },
+  onUnload() { this.catalogRequest = null },
   onVideoError() { wx.showToast({title:'视频暂时无法播放，请稍后重试',icon:'none'}) },
   onShareAppMessage() {
+    if (this.data.cloudMode) return this.data.cloudItem
+      ? { title: this.data.cloudItem.name, path: this.data.cloudItem.url }
+      : { path: '/pages/apps/apps' }
     return { title: this.data.crumb, path: '/pages/app-detail/app-detail?id=' + this.data.app.id }
   }
 })

@@ -1,4 +1,6 @@
+<import src="../../utils/catalog-links.wxml" />
 <view class="{{lock ? 'library-peek' : ''}}">
+  <template wx:if="{{!lock}}" is="cloud-sources" data="{{items:cloudSources,label:'应用'}}" />
   <industry-nav industries="{{industries}}" indIndex="{{indIndex}}" subIndex="{{subIndex}}" bind:change="onNav">
     <view class="card card-pad">
       <view class="desc-title">{{industries[indIndex].name}} · {{sub.name}}</view>

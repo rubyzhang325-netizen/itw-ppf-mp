@@ -1,0 +1,139 @@
+const auth = require('./auth')
+
+const MODELS = {
+  app: { name: 'applications', access: 'accessLevel', targets: { targetApplication: 'app', targetProduct: 'product' } },
+  product: { name: 'product', access: 'accessScope', targets: { targetApplication: 'app' } }
+}
+
+const ACCESS = { public: 'public', guest: 'public', member: 'registered', registered: 'registered', certified: 'certified', staff: 'staff' }
+
+let client
+function models() {
+  if (!wx.cloud) return null
+  if (!client) {
+    const { init } = require('@cloudbase/wx-cloud-client-sdk')
+    client = init(wx.cloud)
+  }
+  return client.models
+}
+
+function relationId(row, field) {
+  const raw = row[field]
+  const value = Array.isArray(raw) ? raw[0] : raw
+  const id = typeof value === 'string' ? value : value && (value._id || value.id)
+  const linked = row['@' + field]
+  const resolved = id || (linked && linked.v1 && linked.v1.record && linked.v1.record._id)
+  return typeof resolved === 'string' ? resolved.trim() : ''
+}
+
+function route(type, id) {
+  const page = type === 'app' ? 'app-detail' : 'product-detail'
+  return '/pages/' + page + '/' + page + '?cloud=1&id=' + encodeURIComponent(id)
+}
+
+function fields(type, includeTargets) {
+  const config = MODELS[type]
+  const select = { _id: true, name: true, visible: true, [config.access]: true }
+  if (includeTargets) {
+    Object.keys(config.targets).forEach(field => { select[field] = { _id: true } })
+  }
+  return select
+}
+
+function entry(type, row) {
+  if (!row || !row._id || !row.name || row.visible === false) return null
+  const level = row[MODELS[type].access]
+  const key = level && typeof level === 'object' ? level.value || level.key : level
+  const access = Object.prototype.hasOwnProperty.call(ACCESS, key) ? ACCESS[key] : 'certified'
+  return { id: row._id, name: row.name, access, url: route(type, row._id) }
+}
+
+async function getRow(type, id, includeTargets) {
+  const api = models()
+  if (!api || !id) return null
+  const { data, error } = await api[MODELS[type].name].get({
+    filter: { where: { _id: { $eq: id } } },
+    select: fields(type, includeTargets)
+  })
+  if (error) throw error
+  return data
+}
+
+async function detail(type, id) {
+  const row = await getRow(type, id, true)
+  const item = entry(type, row)
+  if (!item || !auth.can(item.access)) return item
+
+  const destinations = Object.entries(MODELS[type].targets).map(async ([field, targetType]) => {
+    const targetId = relationId(row, field)
+    if (!targetId || (targetType === type && targetId === id)) return null
+    const target = entry(targetType, await getRow(targetType, targetId, false))
+    if (!target || !auth.can(target.access)) return null
+    return { ...target, label: targetType === 'app' ? '应用' : '产品' }
+  })
+  item.links = (await Promise.allSettled(destinations)).flatMap(result =>
+    result.status === 'fulfilled' && result.value ? [result.value] : []
+  )
+  return item
+}
+
+async function sources(type) {
+  const api = models()
+  if (!api) return []
+  const entries = []
+  const pageSize = 100
+  for (let pageNumber = 1; ; pageNumber++) {
+    const { data, error } = await api[MODELS[type].name].list({
+      select: fields(type, true),
+      filter: { where: {} },
+      orderBy: [{ _id: 'asc' }],
+      pageNumber,
+      pageSize
+    })
+    if (error) throw error
+    const rows = (data && data.records) || []
+    for (const row of rows) {
+      const item = entry(type, row)
+      const hasTarget = Object.entries(MODELS[type].targets).some(([field, targetType]) => {
+        const id = relationId(row, field)
+        return id && (targetType !== type || id !== row._id)
+      })
+      if (item && auth.can(item.access) && hasTarget) entries.push(item)
+    }
+    if (rows.length < pageSize) return entries
+  }
+}
+
+async function showDetail(page, type, id) {
+  const request = {}
+  page.catalogRequest = request
+  page.setData({ cloudMode: true, cloudItem: null, cloudLoading: true, cloudError: '', lock: null })
+  try {
+    const item = await detail(type, id)
+    if (page.catalogRequest !== request) return
+    const lock = item ? auth.lockFor(item.access) : null
+    page.setData({
+      cloudItem: lock ? null : item,
+      cloudLoading: false,
+      lock,
+      cloudError: item ? '' : '该记录已下架或不存在'
+    })
+  } catch (error) {
+    if (page.catalogRequest === request) page.setData({ cloudLoading: false, cloudError: '暂时无法读取记录，请稍后重试' })
+  }
+}
+
+async function showSources(page, type) {
+  const request = {}
+  page.catalogRequest = request
+  page.setData({ cloudSources: [] })
+  if (!auth.can('registered')) return
+  try {
+    const items = await sources(type)
+    if (page.catalogRequest === request && auth.can('registered')) page.setData({ cloudSources: items })
+  } catch (error) {
+    // The existing catalog remains usable when the CloudBase model is unavailable.
+  }
+}
+
+module.exports = { relationId, route, showDetail, showSources }

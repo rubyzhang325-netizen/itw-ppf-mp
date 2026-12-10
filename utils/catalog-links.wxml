@@ -1,0 +1,20 @@
+<template name="cloud-detail">
+  <view class="container">
+    <view wx:if="{{loading || error}}" class="card card-pad">{{loading ? '正在加载…' : error}}</view>
+    <view wx:if="{{item}}" class="card card-pad">
+      <view class="title">{{item.name}}</view>
+      <view wx:if="{{item.links.length}}" class="section-title">相关阅读</view>
+      <navigator wx:for="{{item.links}}" wx:key="url" class="cell" url="{{item.url}}" hover-class="none">
+        {{item.label}} · {{item.name}} ›
+      </navigator>
+    </view>
+  </view>
+  <lock-mask lock="{{lock}}" />
+</template>
+
+<template name="cloud-sources">
+  <view wx:if="{{items.length}}" class="card card-pad">
+    <view class="section-title">已关联的{{label}}</view>
+    <navigator wx:for="{{items}}" wx:key="id" class="cell" url="{{item.url}}" hover-class="none">{{item.name}} ›</navigator>
+  </view>
+</template>
