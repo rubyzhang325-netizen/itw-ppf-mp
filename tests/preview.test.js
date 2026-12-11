@@ -136,15 +136,19 @@ test('application attachments resolve, render, and reflect removals on refresh',
 test('CloudBase links resolve by record ID and refresh when the target is removed', async () => {
  const {api,context}=loadPreview();
  const app={_id:'app1',code:'wearables',name:'智能穿戴设备密封与防护解决方案',
-  applicationCategory:'cat1',targetProduct:{_id:'product1'}};
+  applicationCategory:'cat1',targetProduct:{_id:'product1'},
+  relatedProductCodes:' MA422-code\n MA422-code，unknown-code '};
+ const smart={...app,_id:'app2',code:'smart-wearable',targetProduct:{_id:'product2'},relatedProductCodes:''};
+ const laptop={...app,_id:'app3',code:'laptop',targetProduct:undefined,relatedProductCodes:'MA422-code'};
  const product={_id:'product1',code:'epoxy-code',name:'5-minute epoxy',brand:'Devcon',
   accessScope:'registered'};
+ const ma422={...product,_id:'product2',code:'MA422-code',name:'MA422'};
  const model=records=>({list:async()=>({data:{records}})});
  context.cloudbase={init:()=>({
   models:{
    industries:model([{_id:'i1',code:'transportation',name:'交通'}]),
    application_categories:model([{_id:'cat1',industry:'i1',name:'乘用车'}]),
-   applications:model([app]), product:model([product]),
+   applications:model([app,smart,laptop]), product:model([product,ma422]),
    application_articles:model([]),application_videos:model([]),
    application_documents:model([]),application_ach:model([])
   },
@@ -154,6 +158,11 @@ test('CloudBase links resolve by record ID and refresh when the target is remove
  await Promise.all([api.syncIndustriesFromCloudBase(),api.syncProductsFromCloudBase()]);
  const renderApp=()=>api.PAGES['app-detail'].render({},{id:'wearables'});
  assert.match(renderApp(),/data-go="product-detail" data-q="\{&quot;id&quot;:&quot;epoxy-code&quot;\}">5-minute epoxy/);
+ assert.equal((renderApp().match(/>MA422<\/button>/g)||[]).length,1);
+ const renderMa422=()=>api.PAGES['product-detail'].render({},{id:'MA422-code'});
+ for(const id of ['wearables','smart-wearable','laptop']){
+  assert.ok(renderMa422().includes(`&quot;id&quot;:&quot;${id}&quot;`));
+ }
  const renderProduct=()=>api.PAGES['product-detail'].render({},{id:'epoxy-code'});
  assert.match(renderProduct(),/data-go="app-detail" data-q="\{&quot;id&quot;:&quot;wearables&quot;\}"/);
  api.S.user={role:'guest'};
@@ -166,7 +175,9 @@ test('CloudBase links resolve by record ID and refresh when the target is remove
  delete product.targetApplication;
  await api.syncProductsFromCloudBase();
  delete app.targetProduct;
+ delete app.relatedProductCodes;
  await api.syncIndustriesFromCloudBase();
  assert.doesNotMatch(renderApp(),/5-minute epoxy/);
  assert.doesNotMatch(renderProduct(),/data-go="app-detail"/);
+ assert.doesNotMatch(renderMa422(),/&quot;id&quot;:&quot;wearables&quot;/);
 });
