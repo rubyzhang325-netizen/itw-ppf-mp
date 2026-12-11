@@ -182,6 +182,8 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); fon
 .ph { background: linear-gradient(135deg, #efe7ea, #dccfd4); color: #7a5a66; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; font-size: 12px; }
 .media-img { width: 100%; height: 100%; display: block; object-fit: cover; }
 .app-main-media { height: 140px; }
+.app-main-media.has-image, .preview-gate .app-main-media.has-image { height: auto; }
+.app-main-media.has-image .media-img { width: 100%; height: auto; object-fit: contain; }
 .app-video { width: 100%; height: 180px; display: block; object-fit: cover; background: #111; }
 .play { width: 44px; height: 44px; border-radius: 50%; background: rgba(0,0,0,.45); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 18px; margin-bottom: 6px; }
 .st { font-size: 15px; font-weight: 600; margin: 18px 0 9px; }
@@ -1302,7 +1304,7 @@ const mediaFileIds = [
         if(!can(a.access)){
           const gate=appPreview.gate(S.user,a.access);
           const cover=a.publicCoverUrl||a.mainImageUrl||'';
-          return `<div class="crumb">${esc(crumb)}</div><div class="pad"><div class="preview-gate"><div class="card ph app-main-media">${cover?`<img class="media-img" src="${esc(cover)}" alt="${esc(a.name)}">`:'应用图示'}</div><div class="teaser-copy"><div class="preview-title">${esc(a.name)}</div><div class="preview-fade"><p>${esc(appPreview.summary(a,a.sub.name))}</p><p>${esc(a.sub.desc||('探索'+a.sub.name+'领域的应用选型与相关资料。'))}</p></div></div><div class="gate-content"><div class="gate-note">${esc(gate.text)}</div><button class="btnp" data-go="${gate.page||'register'}" ${gate.role?`data-q='{"role":"${gate.role}"}'`:''}>${esc(gate.button)}</button><button class="gate-back" data-go="apps">返回应用库</button></div></div></div>`;
+          return `<div class="crumb">${esc(crumb)}</div><div class="pad"><div class="preview-gate"><div class="card ph app-main-media${cover ? ' has-image' : ''}">${cover?`<img class="media-img" src="${esc(cover)}" alt="${esc(a.name)}">`:'应用图示'}</div><div class="teaser-copy"><div class="preview-title">${esc(a.name)}</div><div class="preview-fade"><p>${esc(appPreview.summary(a,a.sub.name))}</p><p>${esc(a.sub.desc||('探索'+a.sub.name+'领域的应用选型与相关资料。'))}</p></div></div><div class="gate-content"><div class="gate-note">${esc(gate.text)}</div><button class="btnp" data-go="${gate.page||'register'}" ${gate.role?`data-q='{"role":"${gate.role}"}'`:''}>${esc(gate.button)}</button><button class="gate-back" data-go="apps">返回应用库</button></div></div></div>`;
         }
 
         const resources = (a.resources || []).filter(resource => resource.visible !== false && can(resource.access));
@@ -1355,7 +1357,7 @@ const mediaFileIds = [
         st.consultQ = { tab: 0, app: a.id };
         return `<div class="crumb">${esc(crumb)}</div><div class="pad">
           <div class="card cp"><div style="font-size:18px;font-weight:600;margin-bottom:8px">${a.name}</div><div style="color:#555;line-height:1.7;font-size:13px">${esc(a.desc)}</div></div>
-          <div class="card ph app-main-media">${a.mainImageUrl ? `<img class="media-img" src="${esc(a.mainImageUrl)}" alt="${esc(a.name)}">` : '应用图示'}</div>
+          <div class="card ph app-main-media${a.mainImageUrl ? ' has-image' : ''}">${a.mainImageUrl ? `<img class="media-img" src="${esc(a.mainImageUrl)}" alt="${esc(a.name)}">` : '应用图示'}</div>
           ${a === demoSource && can('staff') ? '<div class="card cp"><strong>员工专属资料 · 样例</strong><p>内部产品培训与销售支持入口。</p></div>' : ''}
           ${relatedSection(APPS, a.targetApplication, 'app-detail', '相关应用')}
           ${relatedSection(PRODUCTS, a.targetProduct, 'product-detail', '相关产品')}
