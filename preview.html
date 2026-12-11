@@ -1221,12 +1221,18 @@ const mediaFileIds = [
 
   // ---------------- 页面定义 ----------------
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function relatedCloudRecords(records, page, title) {
+    const buttons = records.filter(record => can(record.access)).map(record => {
+      const params = esc(JSON.stringify({id:record.id}));
+      return `<button type="button" class="related-record" data-go="${page}" data-q="${params}">${esc(record.name)}</button>`;
+    });
+    if (!buttons.length) return '';
+    return `<section class="card cp"><div class="pst" style="margin-top:0">${title}</div>${buttons.join('')}</section>`;
+  }
+
   function relatedCloudRecord(records, cloudId, page, title) {
-    if (!cloudId) return '';
-    const target = records.find(record => record.cloudId === cloudId);
-    if (!target || !can(target.access)) return '';
-    const params = esc(JSON.stringify({id:target.id}));
-    return `<section class="card cp"><div class="pst" style="margin-top:0">${title}</div><button type="button" class="related-record" data-go="${page}" data-q="${params}">${esc(target.name)}</button></section>`;
+    const target = cloudId && records.find(record => record.cloudId === cloudId);
+    return target ? relatedCloudRecords([target], page, title) : '';
   }
   const TABS = [['index', '首页', '⌂'], ['apps', '应用库', '▦'], ['products', '产品库', '◫'], ['member', '会员中心', '☺']];
   const floatBar = (bottom) => `<div class="float" style="bottom:${bottom}px"><button class="fb" data-go="search"><span>⌕</span><span>搜索</span></button><button class="fb" data-go="favorites"><span>☆</span><span>收藏</span></button></div>`;
@@ -1386,7 +1392,10 @@ const mediaFileIds = [
             ${p.usage ? `<div class="pst">使用方法和用途</div>${txt(p.usage)}` : ''}</div>
           <div class="card cp"><div class="pst" style="margin-top:0">代码与规格</div><div class="spec mut"><span>产品代码</span><span>包装规格</span></div>${p.skus.map(x => `<div class="spec"><span>${esc(x.code || '-')}</span><span>${esc(x.size || '-')}</span></div>`).join('')}</div>
           <div class="card cp"><div class="pst" style="margin-top:0">适用市场与领域</div><div style="display:flex;flex-wrap:wrap;gap:6px">${p.markets.map(m => `<span class="ptag mk">${esc(m)}</span>`).join('')}${p.fields.map(m => `<span class="ptag">${esc(m)}</span>`).join('')}</div></div>
-          ${can(p.access) ? relatedCloudRecord(APPS, p.targetApplication, 'app-detail', '相关应用') : ''}
+          ${can(p.access) ? relatedCloudRecords(APPS.filter(app =>
+            (p.cloudId && app.targetProduct === p.cloudId) ||
+            (p.targetApplication && app.cloudId === p.targetApplication)
+          ), 'app-detail', '相关应用') : ''}
           ${can(p.access)?videoHtml(media.productVideos(p,can).primary,'产品视频'):''}
           ${can(p.access)?`<div class="card cp supplementary-videos"><div class="pst" style="margin-top:0">更多视频资料</div>${media.productVideos(p,can).additional.length?videoHtml(media.productVideos(p,can).additional,''):'<div class="mut">暂无更多视频资料</div>'}</div>`:''}
         </div>`;
