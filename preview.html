@@ -1035,6 +1035,8 @@ const mediaFileIds = [
               cloudId: item._id,
               targetApplication: relationId(item, "targetApplication"),
               targetProduct: relationId(item, "targetProduct"),
+              relatedProductCodes: String(item.relatedProductCodes || '')
+                .split(/[\r\n,，;；]+/).map(code => code.trim()).filter(Boolean),
               ind: industry,
               sub: sub,
               name: item.name || '未命名应用',
@@ -1234,6 +1236,12 @@ const mediaFileIds = [
     const target = cloudId && records.find(record => record.cloudId === cloudId);
     return target ? relatedCloudRecords([target], page, title) : '';
   }
+  function isApplicationProduct(app, product) {
+    return Boolean(product.cloudId && (
+      app.targetProduct === product.cloudId ||
+      app.relatedProductCodes?.includes(product.id)
+    ));
+  }
   const TABS = [['index', '首页', '⌂'], ['apps', '应用库', '▦'], ['products', '产品库', '◫'], ['member', '会员中心', '☺']];
   const floatBar = (bottom) => `<div class="float" style="bottom:${bottom}px"><button class="fb" data-go="search"><span>⌕</span><span>搜索</span></button><button class="fb" data-go="favorites"><span>☆</span><span>收藏</span></button></div>`;
   const actionBar = (fav, consult) => `<div class="abar"><button class="act ${hasFav(fav.type, fav.id) ? 'on' : ''}" data-act="fav"><span>${hasFav(fav.type, fav.id) ? '★' : '☆'}</span><span>收藏</span></button><button class="act" data-act="share"><span>⇪</span><span>转发</span></button>${consult ? `<button class="cbtn" data-go="${consult}">需求咨询</button>` : ''}</div>`;
@@ -1341,7 +1349,7 @@ const mediaFileIds = [
           <div class="card cp"><div style="font-size:18px;font-weight:600;margin-bottom:8px">${a.name}</div><div style="color:#555;line-height:1.7;font-size:13px">${esc(a.desc)}</div></div>
           <div class="card ph app-main-media${a.mainImageUrl ? ' has-image' : ''}">${a.mainImageUrl ? `<img class="media-img" src="${esc(a.mainImageUrl)}" alt="${esc(a.name)}">` : '应用图示'}</div>
           ${relatedCloudRecord(APPS, a.targetApplication === a.cloudId ? null : a.targetApplication, 'app-detail', '相关应用')}
-          ${relatedCloudRecord(PRODUCTS, a.targetProduct, 'product-detail', '相关产品')}
+          ${relatedCloudRecords(PRODUCTS.filter(product => isApplicationProduct(a, product)), 'product-detail', '相关产品')}
           ${attachmentImagesHtml}
           ${attachmentVideosHtml}
           ${attachmentFilesHtml}
@@ -1393,7 +1401,7 @@ const mediaFileIds = [
           <div class="card cp"><div class="pst" style="margin-top:0">代码与规格</div><div class="spec mut"><span>产品代码</span><span>包装规格</span></div>${p.skus.map(x => `<div class="spec"><span>${esc(x.code || '-')}</span><span>${esc(x.size || '-')}</span></div>`).join('')}</div>
           <div class="card cp"><div class="pst" style="margin-top:0">适用市场与领域</div><div style="display:flex;flex-wrap:wrap;gap:6px">${p.markets.map(m => `<span class="ptag mk">${esc(m)}</span>`).join('')}${p.fields.map(m => `<span class="ptag">${esc(m)}</span>`).join('')}</div></div>
           ${can(p.access) ? relatedCloudRecords(APPS.filter(app =>
-            (p.cloudId && app.targetProduct === p.cloudId) ||
+            isApplicationProduct(app, p) ||
             (p.targetApplication && app.cloudId === p.targetApplication)
           ), 'app-detail', '相关应用') : ''}
           ${can(p.access)?videoHtml(media.productVideos(p,can).primary,'产品视频'):''}
