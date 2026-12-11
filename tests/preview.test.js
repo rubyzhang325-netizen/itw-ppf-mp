@@ -138,7 +138,7 @@ test('CloudBase links resolve by record ID and refresh when the target is remove
  const app={_id:'app1',code:'wearables',name:'智能穿戴设备密封与防护解决方案',
   applicationCategory:'cat1',targetProduct:{_id:'product1'}};
  const product={_id:'product1',code:'epoxy-code',name:'5-minute epoxy',brand:'Devcon',
-  accessScope:'registered','@targetApplication':{v1:{record:{_id:'app1'}}}};
+  accessScope:'registered'};
  const model=records=>({list:async()=>({data:{records}})});
  context.cloudbase={init:()=>({
   models:{
@@ -154,12 +154,19 @@ test('CloudBase links resolve by record ID and refresh when the target is remove
  await Promise.all([api.syncIndustriesFromCloudBase(),api.syncProductsFromCloudBase()]);
  const renderApp=()=>api.PAGES['app-detail'].render({},{id:'wearables'});
  assert.match(renderApp(),/data-go="product-detail" data-q="\{&quot;id&quot;:&quot;epoxy-code&quot;\}">5-minute epoxy/);
- const detail=api.PAGES['product-detail'].render({},{id:'epoxy-code'});
- assert.match(detail,/data-go="app-detail" data-q="\{&quot;id&quot;:&quot;wearables&quot;\}"/);
+ const renderProduct=()=>api.PAGES['product-detail'].render({},{id:'epoxy-code'});
+ assert.match(renderProduct(),/data-go="app-detail" data-q="\{&quot;id&quot;:&quot;wearables&quot;\}"/);
  api.S.user={role:'guest'};
  assert.doesNotMatch(renderApp(),/5-minute epoxy/);
+ assert.doesNotMatch(renderProduct(),/data-go="app-detail"/);
  api.S.user={role:'certified'};
+ product.targetApplication={_id:'app1'};
+ await api.syncProductsFromCloudBase();
+ assert.equal((renderProduct().match(/data-go="app-detail"/g)||[]).length,1);
+ delete product.targetApplication;
+ await api.syncProductsFromCloudBase();
  delete app.targetProduct;
  await api.syncIndustriesFromCloudBase();
  assert.doesNotMatch(renderApp(),/5-minute epoxy/);
+ assert.doesNotMatch(renderProduct(),/data-go="app-detail"/);
 });
