@@ -363,6 +363,7 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); fon
 .market-multi{padding:12px 14px}.market-label{font-size:13px;margin-bottom:12px;color:#555}.market-multi details{border-bottom:1px solid #eee;padding:10px 0}.market-multi summary{cursor:pointer;font-size:14px}.market-options{display:flex;flex-wrap:wrap;gap:10px;padding-top:12px}.market-options label{font-size:13px;display:flex;gap:5px;align-items:center}.market-summary{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}.market-summary button{font:inherit;font-size:12px;background:#f8e8ee;border:1px solid #e4b7c6;color:#8a1538;border-radius:8px;padding:6px;text-align:left}.module-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.mod .mi,.mod .mn,.mod .ms{position:relative}.banner{touch-action:pan-y}.video-error{font-size:13px;color:#8a1538}
 
 .preview-title{font-size:18px;font-weight:600;line-height:1.5;color:#222}.preview-summary{font-size:14px;line-height:1.8;color:#666;margin:10px 0 18px}.preview-gate{background:#fff;border-radius:16px;overflow:hidden;margin-top:8px}.preview-gate .app-main-media{margin:0;border-radius:0;height:160px}.teaser-copy{padding:18px 20px 0}.preview-fade{max-height:145px;position:relative;overflow:hidden;color:#555;font-size:14px;line-height:1.9}.preview-fade p{margin:10px 0}.preview-fade:after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(to bottom,transparent 45%,rgba(255,255,255,.7) 80%,#fff)}.gate-content{text-align:center;padding:4px 20px 16px}.gate-note{font-size:12px;line-height:1.7;color:#888}.gate-content .btnp{margin-top:12px;height:40px}.gate-back{border:0;background:transparent;color:#777;font:inherit;font-size:12px;padding:10px 0 0;cursor:pointer}
+.related-record { width:100%; text-align:left; padding:10px 0; background:none; border:0; color:#8a1538; font:inherit; cursor:pointer; }
 </style>
 
 <div class="wrap">
@@ -679,13 +680,21 @@ window.ITW_FRONTEND["app-preview"] = module.exports; }
     marine: 'marine'
   };
 
-    async function syncIndustriesFromCloudBase() {
+  function relationId(record, field) {
+    const raw = record[field];
+    const item = Array.isArray(raw) ? raw[0] : raw;
+    return (typeof item === 'string' ? item : item?._id || item?.id)
+      || record['@' + field]?.v1?.record?._id
+      || null;
+  }
+
+  async function syncIndustriesFromCloudBase() {
     try {
       if (!connectCloudBase()) return false;
-      async function listAll(model) {
+      async function listAll(model, select) {
         const records=[];let pageNumber=1;
         while(true){
-          const result=await model.list({filter:{where:{}},pageSize:100,pageNumber,getCount:false});
+          const result=await model.list({filter:{where:{}},pageSize:100,pageNumber,getCount:false,...(select ? {select} : {})});
           if(result.error)throw result.error;
           const page=result.data?.records||[];records.push(...page);
           if(page.length<100)break;pageNumber++;
@@ -703,7 +712,12 @@ const [
 ] = await Promise.all([
   listAll(cloudApp.models.industries),
   listAll(cloudApp.models.application_categories),
-  listAll(cloudApp.models.applications),
+  listAll(cloudApp.models.applications, {
+    $master: true,
+    applicationCategory: { _id: true },
+    targetApplication: { _id: true },
+    targetProduct: { _id: true }
+  }),
 
   // 四个资源模型分别读取，并合并成原来的 records 格式
   (async () => {
@@ -796,28 +810,6 @@ const resourceRecords =
       }
 
       
-const relationId = (record, field) => {
-  const value = record[field];
-
-  if (typeof value === 'string') {
-    return value;
-  }
-
-  if (value && typeof value === 'object') {
-    if (value._id) return value._id;
-    if (value.id) return value.id;
-
-    if (Array.isArray(value) && value[0]) {
-      return value[0]._id || value[0].id || null;
-    }
-  }
-
-  return (
-    record['@' + field]?.v1?.record?._id ||
-    null
-  );
-};
-
             // 兼容字符串、数组、对象和 JSON 字符串形式的媒体字段
       const mediaFileId = value => {
         if (!value) return '';
@@ -1041,6 +1033,8 @@ const mediaFileIds = [
             APPS.push({
               id: item.code || item._id,
               cloudId: item._id,
+              targetApplication: relationId(item, "targetApplication"),
+              targetProduct: relationId(item, "targetProduct"),
               ind: industry,
               sub: sub,
               name: item.name || '未命名应用',
@@ -1227,6 +1221,13 @@ const mediaFileIds = [
 
   // ---------------- 页面定义 ----------------
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function relatedCloudRecord(records, cloudId, page, title) {
+    if (!cloudId) return '';
+    const target = records.find(record => record.cloudId === cloudId);
+    if (!target || !can(target.access)) return '';
+    const params = esc(JSON.stringify({id:target.id}));
+    return `<section class="card cp"><div class="pst" style="margin-top:0">${title}</div><button type="button" class="related-record" data-go="${page}" data-q="${params}">${esc(target.name)}</button></section>`;
+  }
   const TABS = [['index', '首页', '⌂'], ['apps', '应用库', '▦'], ['products', '产品库', '◫'], ['member', '会员中心', '☺']];
   const floatBar = (bottom) => `<div class="float" style="bottom:${bottom}px"><button class="fb" data-go="search"><span>⌕</span><span>搜索</span></button><button class="fb" data-go="favorites"><span>☆</span><span>收藏</span></button></div>`;
   const actionBar = (fav, consult) => `<div class="abar"><button class="act ${hasFav(fav.type, fav.id) ? 'on' : ''}" data-act="fav"><span>${hasFav(fav.type, fav.id) ? '★' : '☆'}</span><span>收藏</span></button><button class="act" data-act="share"><span>⇪</span><span>转发</span></button>${consult ? `<button class="cbtn" data-go="${consult}">需求咨询</button>` : ''}</div>`;
@@ -1333,6 +1334,8 @@ const mediaFileIds = [
         return `<div class="crumb">${esc(crumb)}</div><div class="pad">
           <div class="card cp"><div style="font-size:18px;font-weight:600;margin-bottom:8px">${a.name}</div><div style="color:#555;line-height:1.7;font-size:13px">${esc(a.desc)}</div></div>
           <div class="card ph app-main-media${a.mainImageUrl ? ' has-image' : ''}">${a.mainImageUrl ? `<img class="media-img" src="${esc(a.mainImageUrl)}" alt="${esc(a.name)}">` : '应用图示'}</div>
+          ${relatedCloudRecord(APPS, a.targetApplication === a.cloudId ? null : a.targetApplication, 'app-detail', '相关应用')}
+          ${relatedCloudRecord(PRODUCTS, a.targetProduct, 'product-detail', '相关产品')}
           ${attachmentImagesHtml}
           ${attachmentVideosHtml}
           ${attachmentFilesHtml}
@@ -1383,6 +1386,7 @@ const mediaFileIds = [
             ${p.usage ? `<div class="pst">使用方法和用途</div>${txt(p.usage)}` : ''}</div>
           <div class="card cp"><div class="pst" style="margin-top:0">代码与规格</div><div class="spec mut"><span>产品代码</span><span>包装规格</span></div>${p.skus.map(x => `<div class="spec"><span>${esc(x.code || '-')}</span><span>${esc(x.size || '-')}</span></div>`).join('')}</div>
           <div class="card cp"><div class="pst" style="margin-top:0">适用市场与领域</div><div style="display:flex;flex-wrap:wrap;gap:6px">${p.markets.map(m => `<span class="ptag mk">${esc(m)}</span>`).join('')}${p.fields.map(m => `<span class="ptag">${esc(m)}</span>`).join('')}</div></div>
+          ${can(p.access) ? relatedCloudRecord(APPS, p.targetApplication, 'app-detail', '相关应用') : ''}
           ${can(p.access)?videoHtml(media.productVideos(p,can).primary,'产品视频'):''}
           ${can(p.access)?`<div class="card cp supplementary-videos"><div class="pst" style="margin-top:0">更多视频资料</div>${media.productVideos(p,can).additional.length?videoHtml(media.productVideos(p,can).additional,''):'<div class="mut">暂无更多视频资料</div>'}</div>`:''}
         </div>`;
@@ -1726,7 +1730,7 @@ const mediaFileIds = [
   t.disabled = true;
   toast('正在获取最新内容…');
 
-  const synced = await syncIndustriesFromCloudBase();
+  const [synced] = await Promise.all([syncIndustriesFromCloudBase(), syncProductsFromCloudBase()]);
 
   const syncButton = document.querySelector('.nav .sync');
   if (syncButton) syncButton.disabled = false;
@@ -1951,6 +1955,7 @@ const mediaFileIds = [
 
       while (true) {
         const result = await cloudApp.models.product.list({
+          select: { $master: true, targetApplication: { _id: true } },
           filter: { where: {} },
           pageSize: 100,
           pageNumber,
@@ -2083,6 +2088,7 @@ const mediaFileIds = [
           return {
             id: r.code || r._id,
             cloudId: r._id,
+            targetApplication: relationId(r, "targetApplication"),
             name: r.name || '未命名产品',
             brand: brandId,
             brandName: brandName || '其他品牌',

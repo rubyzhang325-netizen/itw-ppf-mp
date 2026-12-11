@@ -7,7 +7,7 @@ function loadPreview(){
  const context=vm.createContext({document,console,URLSearchParams,location:{search:''},setInterval(){},setTimeout(){},clearTimeout(){},matchMedia:()=>({matches:false})});context.window=context
  const html=fs.readFileSync(require('node:path').join(__dirname,'../preview.html'),'utf8')
  const scripts=[...html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(([,attrs,body])=>attrs?.includes('src="utils/catalog.js"')?fs.readFileSync(require('node:path').join(__dirname,'../utils/catalog.js'),'utf8'):body)
- for(let code of scripts){code=code.replace('  syncIndustriesFromCloudBase();\n})();','  window.testAPI={PAGES,S,APPS,PRODUCTS,INDUSTRIES,go,frame,marketSingleHtml,marketMultiHtml,saveDraft,restoreDraft,syncIndustriesFromCloudBase};\n})();');vm.runInContext(code,context)}
+ for(let code of scripts){code=code.replace('  syncIndustriesFromCloudBase();\n})();','  window.testAPI={PAGES,S,APPS,PRODUCTS,INDUSTRIES,go,frame,marketSingleHtml,marketMultiHtml,saveDraft,restoreDraft,syncIndustriesFromCloudBase,syncProductsFromCloudBase};\n})();');vm.runInContext(code,context)}
  return {context,api:context.testAPI,elements,events}
 }
 test('all preview page render functions execute across four roles',()=>{
@@ -131,4 +131,35 @@ test('application attachments resolve, render, and reflect removals on refresh',
  assert.equal(await api.syncIndustriesFromCloudBase(),true);
  assert.match(render(),/应用附件文件（1）/);
  assert.doesNotMatch(render(),/file1\.pdf/);
+});
+
+test('CloudBase links resolve by record ID and refresh when the target is removed', async () => {
+ const {api,context}=loadPreview();
+ const app={_id:'app1',code:'wearables',name:'智能穿戴设备密封与防护解决方案',
+  applicationCategory:'cat1',targetProduct:{_id:'product1'}};
+ const product={_id:'product1',code:'epoxy-code',name:'5-minute epoxy',brand:'Devcon',
+  accessScope:'registered','@targetApplication':{v1:{record:{_id:'app1'}}}};
+ const model=records=>({list:async()=>({data:{records}})});
+ context.cloudbase={init:()=>({
+  models:{
+   industries:model([{_id:'i1',code:'transportation',name:'交通'}]),
+   application_categories:model([{_id:'cat1',industry:'i1',name:'乘用车'}]),
+   applications:model([app]), product:model([product]),
+   application_articles:model([]),application_videos:model([]),
+   application_documents:model([]),application_ach:model([])
+  },
+  callFunction:async()=>({result:{ok:true,modules:[]}})
+ })};
+ api.S.user={role:'certified'};
+ await Promise.all([api.syncIndustriesFromCloudBase(),api.syncProductsFromCloudBase()]);
+ const renderApp=()=>api.PAGES['app-detail'].render({},{id:'wearables'});
+ assert.match(renderApp(),/data-go="product-detail" data-q="\{&quot;id&quot;:&quot;epoxy-code&quot;\}">5-minute epoxy/);
+ const detail=api.PAGES['product-detail'].render({},{id:'epoxy-code'});
+ assert.match(detail,/data-go="app-detail" data-q="\{&quot;id&quot;:&quot;wearables&quot;\}"/);
+ api.S.user={role:'guest'};
+ assert.doesNotMatch(renderApp(),/5-minute epoxy/);
+ api.S.user={role:'certified'};
+ delete app.targetProduct;
+ await api.syncIndustriesFromCloudBase();
+ assert.doesNotMatch(renderApp(),/5-minute epoxy/);
 });
