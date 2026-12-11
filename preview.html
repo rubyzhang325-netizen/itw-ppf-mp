@@ -1278,14 +1278,14 @@ const mediaFileIds = [
         const videos = a.attachmentVideos || [];
         const files = a.attachmentFiles || [];
         const unavailable = label => `<div class="card cp mut">${label}暂无法访问</div>`;
-        const attachmentImagesHtml = images.length ? `<div class="st">应用附件图片（${images.length}）</div><div class="g2">${images.map(({index,url}) => url
-          ? `<button type="button" class="file" data-act="resource" data-url="${esc(url)}"><img class="media-img" src="${esc(url)}" alt="附件图片 ${index}" loading="lazy"></button>`
+        const attachmentImagesHtml = images.length ? `<div class="st">应用图片（${images.length}）</div><div class="g2">${images.map(({index,url}) => url
+          ? `<button type="button" class="file" data-act="resource" data-url="${esc(url)}"><img class="media-img" src="${esc(url)}" alt="应用图片 ${index}" loading="lazy"></button>`
           : unavailable('图片 ' + index)).join('')}</div>` : '';
-        const attachmentVideosHtml = videos.length ? `<div class="st">应用附件视频（${videos.length}）</div>${videos.map(({index,url}) => url
-          ? videoHtml([{src:url, title:'附件视频 ' + index}], '')
+        const attachmentVideosHtml = videos.length ? `<div class="st">应用视频（${videos.length}）</div>${videos.map(({index,url}) => url
+          ? videoHtml([{src:url, title:'应用视频 ' + index}], '')
           : unavailable('视频 ' + index)).join('')}` : '';
-        const attachmentFilesHtml = files.length ? `<div class="st">应用附件文件（${files.length}）</div><div class="g2">${files.map(({index,url}) => url
-          ? `<button type="button" class="file" data-act="resource" data-url="${esc(url)}">查看附件文件 ${index}</button>`
+        const attachmentFilesHtml = files.length ? `<div class="st">应用文件（${files.length}）</div><div class="g2">${files.map(({index,url}) => url
+          ? `<button type="button" class="file" data-act="resource" data-url="${esc(url)}">查看应用文件 ${index}</button>`
           : unavailable('文件 ' + index)).join('')}</div>` : '';
         const fileResources = resources.filter(
           resource =>

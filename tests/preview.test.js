@@ -118,9 +118,9 @@ test('application attachments resolve, render, and reflect removals on refresh',
  assert.equal(await api.syncIndustriesFromCloudBase(),true);
  api.S.user={role:'certified'};
  const render=()=>api.PAGES['app-detail'].render({},{id:'live-app'});
- assert.match(render(),/应用附件图片（2）/);
- assert.match(render(),/应用附件视频（3）/);
- assert.match(render(),/应用附件文件（2）/);
+ assert.match(render(),/应用图片（2）/);
+ assert.match(render(),/应用视频（3）/);
+ assert.match(render(),/应用文件（2）/);
  assert.match(render(),/video2\.mp4/);
  assert.match(render(),/file2\.xlsx/);
  assert.match(render(),/视频 3暂无法访问/);
@@ -129,7 +129,7 @@ test('application attachments resolve, render, and reflect removals on refresh',
  api.S.user={role:'certified'};
  app.attachmentFiles.shift();
  assert.equal(await api.syncIndustriesFromCloudBase(),true);
- assert.match(render(),/应用附件文件（1）/);
+ assert.match(render(),/应用文件（1）/);
  assert.doesNotMatch(render(),/file1\.pdf/);
 });
 
