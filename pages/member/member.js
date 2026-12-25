@@ -12,7 +12,7 @@ Page({
     roles: Object.keys(auth.ROLE_NAME).map(key => ({ key, name: auth.ROLE_NAME[key] }))
   },
 
-  onShow() { this.load() },
+  onShow() { this.setData({ canPreview: auth.canPreview() }); this.load() },
 
   load() {
     const user = auth.getUser()

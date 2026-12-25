@@ -32,6 +32,7 @@ const FORMS = {
 Page({
   data: {
     role: 'member', fields: FORMS.member, submitting: false, form: { industrySelections: [] },
+    sendingCode: false, remaining: 0, code: '', codeSent: false,
 
     roles: [{ key: 'member', name: '普通会员' }, { key: 'certified', name: '认证会员' }, { key: 'staff', name: 'ITW PPF员工' }],
     tips: {
@@ -40,21 +41,81 @@ Page({
     }
   },
 
-  onLoad(q) {
+  onLoad(q = {}) {
     const user = auth.getRegisteredUser()
-    const form = Object.assign({ industries: {} }, user.role === 'guest' ? {} : user)
-    form.industrySelections = selection((form.industrySelections || []).map(s => s.segmentId)).map(s => s.segmentId)
-    this.setData({ form })
+    this.forms = { member: { industrySelections: [] }, certified: { industrySelections: [] }, staff: { industrySelections: [] } }
+    if (user.role === 'member') {
+      const { name, phone, email, company, title, industrySelections = [] } = user
+      this.forms.member = { name, phone, email, company, title, industrySelections: selection(industrySelections.map(s => s.segmentId)).map(s => s.segmentId) }
+    }
+    this.setData({ form: this.forms.member })
     this.pickRole({ currentTarget: { dataset: { role: q.role || 'member' } } })
   },
 
   pickRole(e) {
+    if (this.data.sendingCode || this.data.submitting) return
     const requested = e.currentTarget.dataset.role
-    const role = FORMS[requested] ? requested : 'member'
-    this.setData({ role, fields: FORMS[role] })
+    const role = Object.prototype.hasOwnProperty.call(FORMS, requested) ? requested : 'member'
+    this.forms[this.data.role] = this.data.form
+    this.setData({ role, fields: FORMS[role], form: this.forms[role] })
   },
 
-  onInput(e) { this.setData({ ['form.' + e.currentTarget.dataset.key]: e.detail.value.trim() }) },
+  onUnload() {
+    this.closed = true
+    clearInterval(this.timer)
+    this.challenge = null
+  },
+
+  onInput(e) {
+    const key = e.currentTarget.dataset.key
+    const value = e.detail.value.trim()
+    const patch = { ['form.' + key]: value }
+    if (key === 'phone' && this.data.role === 'member' && value !== this.data.form.phone) {
+      this.challenge = null
+      Object.assign(patch, { code: '', codeSent: false })
+    }
+    this.setData(patch)
+  },
+
+  onCodeInput(e) { this.setData({ code: e.detail.value.trim() }) },
+
+  startCooldown() {
+    const until = Date.now() + 60000
+    clearInterval(this.timer)
+    this.setData({ remaining: 60 })
+    this.timer = setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((until - Date.now()) / 1000))
+      if (!remaining) clearInterval(this.timer)
+      this.setData({ remaining })
+    }, 1000)
+  },
+
+  async sendCode() {
+    const { role, form, sendingCode, submitting, remaining } = this.data
+    if (role !== 'member' || sendingCode || submitting || remaining) return
+    const { phone } = form
+    if (!/^1\d{10}$/.test(phone || '')) {
+      return wx.showToast({ title: '请输入有效的手机号码', icon: 'none' })
+    }
+    this.setData({ sendingCode: true })
+    try {
+      const result = await callFunction('registerMember', { action: 'send', phone })
+      if (this.closed || this.data.form.phone !== phone) return
+      if (result.ok !== true || typeof result.challenge !== 'string' || !result.challenge ||
+          !Number.isInteger(result.expiresIn) || result.expiresIn <= 0) {
+        throw new Error('未收到验证码发送确认，请重试')
+      }
+      this.challenge = { phone, value: result.challenge, expiresAt: Date.now() + result.expiresIn * 1000 }
+      this.setData({ codeSent: true, code: '' })
+      this.startCooldown()
+      wx.showToast({ title: '验证码已发送', icon: 'success' })
+    } catch (error) {
+      if (!this.closed) wx.showToast({ title: error.message || '验证码发送失败，请稍后重试', icon: 'none' })
+    } finally {
+      if (!this.closed) this.setData({ sendingCode: false })
+    }
+  },
+
   onRadio(e) { this.setData({ ['form.' + e.currentTarget.dataset.key]: e.detail.value }) },
   onIndustries(e) { this.setData({ 'form.industrySelections': e.detail.value }) },
 
@@ -71,35 +132,54 @@ Page({
   },
 
   async submit() {
-    if (this.data.submitting) return
+    if (this.data.submitting || this.data.sendingCode) return
     const err = this.validate()
     if (err) return wx.showToast({ title: err, icon: 'none' })
-    const { form, role } = this.data
+    const { form, role, code } = this.data
     const { name, phone, email, company, title, dept, brands, isDealer } = form
+    const member = role === 'member'
+    if (member) {
+      if (!this.challenge || this.challenge.phone !== phone) {
+        return wx.showToast({ title: '请先获取短信验证码', icon: 'none' })
+      }
+      if (Date.now() >= this.challenge.expiresAt) {
+        return wx.showToast({ title: '验证码已过期，请重新获取', icon: 'none' })
+      }
+      if (!/^\d{6}$/.test(code)) return wx.showToast({ title: '请输入 6 位验证码', icon: 'none' })
+    }
+    const profile = { name, phone, email, company, title, industrySelections: selection(form.industrySelections) }
     this.setData({ submitting: true })
     try {
-      const result = await callFunction('registerDemoMember', {
-        type: role, name, phone, email, company, title, dept, brands,
-        isDealer: isDealer === '是' ? true : isDealer === '否' ? false : undefined,
-        industrySelections: selection(form.industrySelections)
-      })
-      if (result.environment !== 'pre' || result.user?.role !== 'member') {
-        throw new Error('后台未确认保存')
+      if (member) {
+        const result = await callFunction('registerMember', {
+          action: 'register', ...profile, challenge: this.challenge.value, code
+        })
+        if (result.ok !== true || result.user?.role !== 'member' || result.environment === 'pre') {
+          throw new Error('后台未确认注册')
+        }
+        auth.clearPreviewRole()
+        auth.setUser({ ...profile, name: result.user.name, role: 'member', certStatus: result.user.certStatus || '' })
+        this.challenge = null
+        if (this.closed) return
+        this.setData({ code: '', codeSent: false })
+      } else {
+        const result = await callFunction('registerDemoMember', {
+          ...profile, type: role, dept, brands,
+          isDealer: isDealer === '是' ? true : isDealer === '否' ? false : undefined
+        })
+        if (result.environment !== 'pre' || result.user?.role !== 'member') throw new Error('后台未确认保存')
+        if (this.closed) return
       }
-      auth.clearPreviewRole()
-      auth.setUser({ ...form, ...result.user, industrySelections: selection(form.industrySelections) })
       wx.showModal({
-        title: role === 'member' ? '体验注册成功' : '申请已提交',
-        content: role === 'member'
-          ? '后台已收到体验注册，可以浏览普通会员内容。'
-          : '后台已收到申请，审核前可以浏览普通会员内容。',
+        title: member ? '注册成功' : '体验申请已提交',
+        content: member ? '你已成为普通会员，可以浏览普通会员内容。' : '申请已存入体验环境，当前会员身份保持不变。',
         showCancel: false,
         success: () => wx.switchTab({ url: '/pages/member/member' })
       })
     } catch (error) {
-      wx.showToast({ title: error.message || '提交失败，请稍后重试', icon: 'none' })
+      if (!this.closed) wx.showToast({ title: error.message || '提交失败，请稍后重试', icon: 'none' })
     } finally {
-      this.setData({ submitting: false })
+      if (!this.closed) this.setData({ submitting: false })
     }
   }
 })

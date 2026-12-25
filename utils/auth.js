@@ -6,19 +6,26 @@ const ROLE_NAME = { guest: '游客', member: '普通会员', certified: '认证�
 // 内容的访问级别：public 所有人 / registered 已注册 / certified 认证会员及以上 / staff 内部员工
 const ACCESS_LEVEL = { public: 0, registered: 1, certified: 2, staff: 3 }
 
+// Keep the former demo profile out of the SMS-verified membership cache.
+const PROFILE_KEY = 'itwMemberProfile'
+
+function canPreview() {
+  return typeof wx.getAccountInfoSync === 'function' && wx.getAccountInfoSync().miniProgram?.envVersion === 'develop'
+}
+
 function getRegisteredUser() {
-  return wx.getStorageSync('user') || { role: 'guest' }
+  return wx.getStorageSync(PROFILE_KEY) || { role: 'guest' }
 }
 
 function getUser() {
-  const role = wx.getStorageSync('previewRole')
+  const role = canPreview() && wx.getStorageSync('previewRole')
   return typeof role === 'string' && Object.prototype.hasOwnProperty.call(ROLE_LEVEL, role)
     ? { role, name: '演示用户', preview: true }
     : getRegisteredUser()
 }
 
 function setPreviewRole(role) {
-  wx.setStorageSync('previewRole', role)
+  if (canPreview()) wx.setStorageSync('previewRole', role)
 }
 
 function clearPreviewRole() {
@@ -26,7 +33,7 @@ function clearPreviewRole() {
 }
 
 function setUser(user) {
-  wx.setStorageSync('user', user)
+  wx.setStorageSync(PROFILE_KEY, user)
 }
 
 function can(access) {
@@ -49,4 +56,4 @@ function lockFor(access) {
   return { pre: '完成', link: '身份认证', post: '解锁更多权益', url: '/pages/register/register?role=certified' }
 }
 
-module.exports = { ROLE_NAME, getUser, getRegisteredUser, setUser, setPreviewRole, clearPreviewRole, can, lockFor }
+module.exports = { ROLE_NAME, getUser, getRegisteredUser, setUser, canPreview, setPreviewRole, clearPreviewRole, can, lockFor }

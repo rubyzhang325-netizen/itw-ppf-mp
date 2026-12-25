@@ -35,6 +35,7 @@ test('registration writes only to preview users and cannot grant an elevated rol
 test('role preview preserves the saved profile', () => {
   const storage = new Map()
   global.wx = {
+    getAccountInfoSync: () => ({ miniProgram: { envVersion: 'develop' } }),
     getStorageSync: key => storage.get(key),
     setStorageSync: (key, value) => storage.set(key, value),
     removeStorageSync: key => storage.delete(key)

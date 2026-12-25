@@ -76,7 +76,7 @@
 </view>
 
 <!-- 测试用：切换身份查看不同权限的界面，上线前删除 -->
-<view class="debug">
+<view wx:if="{{canPreview}}" class="debug">
   <view class="muted">测试：切换当前身份</view>
   <view class="debug-roles">
     <view wx:for="{{roles}}" wx:key="key" class="d-role {{user.role === item.key ? 'on' : ''}}" bindtap="switchRole" data-role="{{item.key}}">{{item.name}}</view>

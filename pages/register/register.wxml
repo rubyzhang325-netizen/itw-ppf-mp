@@ -6,26 +6,35 @@
   <view class="tip" wx:if="{{tips[role]}}">{{tips[role]}}</view>
 
   <view class="form">
-    <view class="form-row {{item.type === 'industries' ? 'market-row' : ''}}" wx:for="{{fields}}" wx:key="key">
-      <view class="form-label">{{item.label}}<text wx:if="{{item.required}}" class="req">*</text></view>
+    <block wx:for="{{fields}}" wx:key="key">
+      <view class="form-row {{item.type === 'industries' ? 'market-row' : ''}}">
+        <view class="form-label">{{item.label}}<text wx:if="{{item.required}}" class="req">*</text></view>
 
-      <block wx:if="{{item.type === 'industries'}}">
-        <market-selector value="{{form.industrySelections}}" bind:change="onIndustries" />
-      </block>
-      <block wx:elif="{{item.type === 'radio'}}">
-        <radio-group class="radios" bindchange="onRadio" data-key="{{item.key}}">
-          <label class="radio"><radio value="是" color="#8A1538" checked="{{form[item.key] === '是'}}" />是</label>
-          <label class="radio"><radio value="否" color="#8A1538" checked="{{form[item.key] === '否'}}" />否</label>
-        </radio-group>
-      </block>
-      <block wx:else>
-        <input placeholder="{{item.placeholder || '请输入' + item.label}}" value="{{form[item.key]}}"
-          type="{{item.type === 'phone' ? 'number' : 'text'}}" bindinput="onInput" data-key="{{item.key}}" />
-      </block>
-    </view>
+        <block wx:if="{{item.type === 'industries'}}">
+          <market-selector value="{{form.industrySelections}}" bind:change="onIndustries" />
+        </block>
+        <block wx:elif="{{item.type === 'radio'}}">
+          <radio-group class="radios" bindchange="onRadio" data-key="{{item.key}}">
+            <label class="radio"><radio value="是" color="#8A1538" checked="{{form[item.key] === '是'}}" />是</label>
+            <label class="radio"><radio value="否" color="#8A1538" checked="{{form[item.key] === '否'}}" />否</label>
+          </radio-group>
+        </block>
+        <block wx:else>
+          <input placeholder="{{item.placeholder || '请输入' + item.label}}" value="{{form[item.key]}}"
+            maxlength="{{item.type === 'phone' ? 11 : 140}}" disabled="{{submitting || (sendingCode && item.type === 'phone')}}" type="{{item.type === 'phone' ? 'number' : 'text'}}" bindinput="onInput" data-key="{{item.key}}" />
+        </block>
+      </view>
+      <view wx:if="{{role === 'member' && item.type === 'phone'}}" class="form-row code-row">
+        <view class="form-label">短信验证码<text class="req">*</text></view>
+        <input type="number" maxlength="6" placeholder="6 位数字" value="{{code}}"
+          disabled="{{submitting || sendingCode || !codeSent}}" bindinput="onCodeInput" />
+        <button class="code-btn" size="mini" bindtap="sendCode" disabled="{{sendingCode || submitting || remaining > 0}}"
+          loading="{{sendingCode}}">{{remaining ? remaining + ' 秒后重发' : (sendingCode ? '发送中' : (codeSent ? '重新获取' : '获取验证码'))}}</button>
+      </view>
+    </block>
   </view>
 
-  <button class="btn-primary" bindtap="submit" loading="{{submitting}}" disabled="{{submitting}}">提交体验注册</button>
-  <view class="muted foot">体验资料仅提交到后台体验环境</view>
+  <button class="btn-primary" bindtap="submit" loading="{{submitting}}" disabled="{{submitting || sendingCode}}">{{role === 'member' ? '注册' : '提交体验申请'}}</button>
+  <view wx:if="{{role !== 'member'}}" class="muted foot">体验资料仅提交到后台体验环境</view>
 </view>
 
