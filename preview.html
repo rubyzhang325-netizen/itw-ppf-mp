@@ -1450,7 +1450,7 @@ const mediaFileIds = [
     dealer: { title: '成为经销商', ppt: '4', access: 'registered', vis: () => ['all', '所有用户可见'],
       render() {
         const u = S.user;
-        return `<div class="pad"><div class="card"><div class="ph" style="height:140px;font-size:15px">经销商政策</div><div class="cp"><div style="font-weight:600;margin-bottom:5px">经销商政策</div><div class="mut" style="line-height:1.7">合作区域、代理品牌、支持政策与考核要求等内容由运营人员在后台编辑（测试内容）。</div></div></div>
+        return `<div class="pad">
           <div class="st">成为经销商申请</div>
           <form id="dealerform" novalidate><div class="form">
             ${row('姓名', true, `<input type="text" id="d-name" name="name" placeholder="自动填充" value="${esc(u.name || '')}">`)}
