@@ -1208,6 +1208,8 @@ const mediaFileIds = [
     new URLSearchParams(window.location.search);
 
   let searchStatus = '';
+  const searchDemo = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'links';
+  const sampleMode = searchDemo && CLIENT_PARAMS.get('sample') === '1';
   const CLIENT_ROLE =
     CLIENT_PARAMS.get('role');
 
@@ -1716,7 +1718,8 @@ const mediaFileIds = [
     const hasBar = P.actionBar && !pageLock;
     const body = $('body');
     const top = body.scrollTop;
-    body.innerHTML = `<div class="${teaser ? 'library-peek' : lock ? 'blurred' : ''}">${html}</div>`;
+    const sampleNotice = sampleMode ? '<div style="padding:8px 14px;background:#fff1db;color:#764614;font-size:13px">搜索样例 · 非实时数据　<a href="?demo=1&amp;role=certified&amp;check=links&amp;q=1460" style="color:#8a1538">重试云端</a></div>' : '';
+    body.innerHTML = sampleNotice + `<div class="${teaser ? 'library-peek' : lock ? 'blurred' : ''}">${html}</div>`;
     body.scrollTop = scrollTop ? 0 : top;
     // 微信原生 tabBar 只在四个标签页显示，二级页面靠左上角返回
     const isTab = !!P.tab;
@@ -1766,6 +1769,7 @@ const mediaFileIds = [
       case 'remove-sector': {const form=t.closest('form');const input=Array.from(form.elements).find(el=>el.name==='industrySelections'&&el.value===d.id);if(input)input.checked=false;form.querySelector('.market-summary').innerHTML=selectedHtml(new FormData(form).getAll('industrySelections'));return;}
       case 'back': return back();
       case 'sync': {
+  if (sampleMode) return toast('当前使用样例，请点「重试云端」');
   if (t.disabled) return;
 
   t.disabled = true;
@@ -2219,13 +2223,33 @@ const mediaFileIds = [
     if (cur().page === 'search') $('sresult').innerHTML = PAGES.search.results(cur().ps);
   }
   async function syncCatalog() {
+    if (sampleMode) return false;
     updateSearchStatus('正在读取产品和应用…');
     const [apps, products] = await Promise.all([syncIndustriesFromCloudBase(), syncProductsFromCloudBase()]);
-    updateSearchStatus(apps && products ? '' : '云端数据未完整加载，关联结果可能不全。请点右上角刷新。');
+    const sampleLink = searchDemo ? '<br><a style="display:inline-block;padding:12px 0;color:#8a1538" href="?demo=1&amp;role=certified&amp;check=links&amp;sample=1&amp;q=1460">用样例测试搜索（非实时数据）</a>' : '';
+    updateSearchStatus(apps && products ? '' : '云端数据未完整加载，关联结果可能不全。请点右上角刷新。' + sampleLink);
     return apps && products;
   }
 
   S.stack = [frame('index')];
+  // 仅在验收链接中手动选择样例后使用。与线上记录隔离，沿用同一个搜索引擎和详情页。
+  if (sampleMode) {
+    const ind = INDUSTRIES.find(i => i.id === 'traffic');
+    const sub = ind.subs.find(s => s.name === '汽车电子');
+    const samples = [
+      ['epoxy','5-Minute Epoxy','devcon','环氧结构胶'],
+      ['ha','HA1460','plexus','多元弹性灌封胶']
+    ];
+    PRODUCTS.splice(0, PRODUCTS.length, ...samples.map(([id,name,brand,series]) => ({
+      id, cloudId:id, recordCode:id, name, brand, brandName:brandOf(brand).name, series,
+      skus:[], fields:[], markets:[], access:'registered'
+    })));
+    APPS.splice(0, APPS.length, {
+      id:'pump', cloudId:'pump', name:'电子油泵', ind, sub, targetProduct:'ha',
+      relatedProductCodes:['epoxy'], access:'certified', resources:[], articles:[],
+      desc:'汽车电子 · 产品关联搜索示例'
+    });
+  }
   const initialQuery = CLIENT_PARAMS.get('q')?.trim().slice(0, 100);
   if (initialQuery) {
     const searchFrame = frame('search');
