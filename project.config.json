@@ -11,5 +11,11 @@
     "minified": true,
     "urlCheck": false
   },
+  "packOptions": {
+    "ignore": [
+      { "type": "folder", "value": "web" },
+      { "type": "folder", "value": "demo" }
+    ]
+  },
   "cloudfunctionRoot": "cloudfunctions/"
 }

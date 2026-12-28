@@ -40,13 +40,18 @@ test('CloudBase catalog navigation uses configured IDs and respects visibility',
     '/pages/app-detail/app-detail?cloud=1&id=b',
     '/pages/product-detail/product-detail?cloud=1&id=p'
   ])
+  apps.a.attachmentImages = ['https://test/phone.png', {value:'https://test/rail.png'}]
+  apps.a.attachmentFiles = [{fileID:'cloud://test/guide.pdf'}, 'https://test/diagram.JPG?sign=abc']
   apps.a.attachmentVideos = ['cloud://test/movie.mp4', {fileID:'cloud://test/movie.mp4'}, {value:'https://test/other.mp4'}, 'javascript:void(0)']
   global.wx.cloud.getTempFileURL = async ({fileList}) => {
-    assert.deepEqual(fileList, ['cloud://test/movie.mp4'])
+    assert.deepEqual(fileList, ['cloud://test/movie.mp4','cloud://test/guide.pdf'])
     return {fileList:[{fileID:fileList[0],tempFileURL:'https://test/movie.mp4'}]}
   }
   await links.showDetail(page, 'app', 'a')
   assert.deepEqual(page.data.cloudItem.videos.map(v=>v.src), ['https://test/movie.mp4','https://test/other.mp4'])
+  assert.deepEqual(page.data.cloudItem.images, ['https://test/phone.png','https://test/rail.png'])
+  assert.deepEqual(page.data.cloudItem.documents.map(f=>f.type),['pdf','jpg'])
+  assert.equal(page.data.cloudItem.documents[0].fileID,'cloud://test/guide.pdf')
   global.wx.cloud.getTempFileURL = async () => { throw new Error('offline') }
   await links.showDetail(page, 'app', 'a')
   assert.equal(page.data.cloudItem.videoError, true)
@@ -107,4 +112,28 @@ test('native search refreshes after loading cloud relations and opens cloud deta
  assert.equal(matched.length,1)
  page.open({currentTarget:{dataset:{i:1,j:page.data.groups[1].list.indexOf(matched[0])}}})
  assert.equal(url,'/pages/app-detail/app-detail?cloud=1&id=pump')
+})
+
+test('native CloudBase photos, image files and PDF open in viewers and respect membership',async()=>{
+ let page,photo,doc,downloads=0
+ const user={role:'certified'}
+ global.Page=p=>{page=p}
+ global.wx={getStorageSync:()=>user,previewImage:p=>{photo=p},showLoading(){},hideLoading(){},
+  showToast:()=>assert.fail('unexpected error'),openDocument:p=>{doc=p},cloud:{downloadFile:async({fileID})=>{
+    downloads++;assert.equal(fileID,'cloud://test/doc.pdf');return {tempFilePath:'wxfile://tmp'}
+  }}}
+ require('../pages/app-detail/app-detail')
+ const images=['https://test/a.png','https://test/b.png']
+ page.data={cloudMode:true,cloudItem:{access:'certified',images}}
+ const tap=dataset=>({currentTarget:{dataset}})
+ page.previewImage(tap({url:images[1],group:'images'}))
+ assert.equal(photo.current,images[1]);assert.deepEqual(photo.urls,images)
+ await page.openDocument(tap({url:'https://test/pic.JPG?sign=123'}))
+ assert.equal(photo.current,'https://test/pic.JPG?sign=123')
+ const pdf=tap({fileId:'cloud://test/doc.pdf',type:'pdf'})
+ await page.openDocument(pdf)
+ assert.deepEqual(doc,{filePath:'wxfile://tmp',fileType:'pdf',showMenu:false})
+ user.role='guest'
+ await page.openDocument(pdf)
+ assert.equal(downloads,1)
 })

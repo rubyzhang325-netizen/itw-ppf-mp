@@ -370,6 +370,28 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); fon
 
 .preview-title{font-size:18px;font-weight:600;line-height:1.5;color:#222}.preview-summary{font-size:14px;line-height:1.8;color:#666;margin:10px 0 18px}.preview-gate{background:#fff;border-radius:16px;overflow:hidden;margin-top:8px}.preview-gate .app-main-media{margin:0;border-radius:0;height:160px}.teaser-copy{padding:18px 20px 0}.preview-fade{max-height:145px;position:relative;overflow:hidden;color:#555;font-size:14px;line-height:1.9}.preview-fade p{margin:10px 0}.preview-fade:after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(to bottom,transparent 45%,rgba(255,255,255,.7) 80%,#fff)}.gate-content{text-align:center;padding:4px 20px 16px}.gate-note{font-size:12px;line-height:1.7;color:#888}.gate-content .btnp{margin-top:12px;height:40px}.gate-back{border:0;background:transparent;color:#777;font:inherit;font-size:12px;padding:10px 0 0;cursor:pointer}
 .related-record { width:100%; text-align:left; padding:10px 0; background:none; border:0; color:#8a1538; font:inherit; cursor:pointer; }
+button.file[data-act="preview"],button.app-main-media { min-width:0; width:100%; font-family:inherit; font-size:14px; color:#262326; border:0; cursor:zoom-in; }
+button.app-main-media { padding:0; }
+button.file[data-act="preview"] img { aspect-ratio:4/3; height:auto; border-radius:6px; }
+button.file[data-act="preview"]:has(img) { padding:5px; }
+.file[data-act="preview"] span.mut { display:block; padding-top:6px; color:#8a1538; font-size:13px; }
+#attachment-view { width:min(100vw,430px); height:min(100dvh,810px); max-width:100%; max-height:100%; padding:0; border:0; border-radius:18px; background:#222229; color:white; }
+#attachment-view[open] { display:flex; flex-direction:column; }
+#attachment-view::backdrop { background:#17141aab; }
+#attachment-area { overflow:auto; min-height:0; flex:1; display:flex; flex-direction:column; overscroll-behavior:contain; }
+#attachment-area img,#attachment-area canvas { flex:none; height:auto; margin:auto 0; max-width:none; }
+#attachment-area p { margin:auto; padding:24px; line-height:1.7; text-align:center; }
+#attachment-view button { display:block; color:white; background:none; border:0; min-width:46px; height:46px; font-size:16px; cursor:pointer; }
+#attachment-view button:disabled { color:#888891; }
+#attachment-area p button { margin:12px auto; border:1px solid #ffffff77; border-radius:24px; padding:0 20px; }
+#attachment-view header,#attachment-view footer { display:flex; align-items:center; justify-content:space-between; gap:8px; background:#16161c; padding:6px 14px; }
+#attachment-view header { padding-top:max(6px,env(safe-area-inset-top)); }
+#attachment-view footer { padding-bottom:max(8px,env(safe-area-inset-bottom)); }
+#attachment-view #attachment-prev,#attachment-view #attachment-next { font-size:28px; }
+#attachment-title { font-weight:600; font-size:16px; }
+#attachment-zoom { border-radius:24px; background:#ffffff18 !important; padding:0 16px; }
+#attachment-status { font-variant-numeric:tabular-nums; }
+@media(max-width:600px) { #attachment-view { width:100%; height:100%; border-radius:0; } }
 </style>
 
 <div class="wrap">
@@ -441,6 +463,17 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); fon
   </div>
 </div>
 
+<dialog id="attachment-view" aria-labelledby="attachment-title">
+  <header><span id="attachment-title">附件预览</span><button id="attachment-close" type="button" autofocus>关闭</button></header>
+  <div id="attachment-area"></div>
+  <footer>
+    <button type="button" id="attachment-prev" aria-label="上一页">‹</button>
+    <span id="attachment-status" aria-live="polite"></span>
+    <button type="button" id="attachment-next" aria-label="下一页">›</button>
+    <button type="button" id="attachment-zoom">放大</button>
+  </footer>
+</dialog>
+<script src="web/attachment-preview.js"></script>
 <script>window.ITW_LOGO = "images/itw-logo.png";</script>
 <script>window.module = {};</script>
 <script src="utils/catalog.js"></script>
@@ -1261,6 +1294,8 @@ const mediaFileIds = [
     new URLSearchParams(window.location.search);
 
   let searchStatus = '';
+  const attachmentDemo = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'preview';
+  let attachmentState = 'loading';
   const audioDemo = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'audio';
   let audioState = 'loading';
   const appsDemo = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('tab') === 'apps';
@@ -1367,6 +1402,8 @@ const mediaFileIds = [
           <div class="g2">${apps.map(a => `<div class="tile" data-go="app-detail" data-q='{"id":"${a.id}"}'><div class="ph">${a.mainImageUrl ? `<img class="media-img" src="${esc(a.mainImageUrl)}" alt="${esc(a.name)}" loading="lazy">` : '应用图示'}</div><div class="tt">${esc(a.name)}</div><div class="ts">${esc(appPreview.summary(a,a.sub.name))}</div><div class="ts">${can(a.access) ? '查看详情' : '查看概览 · 完整方案需认证'}</div></div>`).join('')}</div>`, appIndustries);
       } },
 
+    'attachment-check': { title:'应用附件预览', ppt:'5', vis:['ok','应用附件预览'],
+      render() { return `<div class="pad" id="attachment-demo">${attachmentDemoHtml()}</div>`; } },
     'audio-check': { title:'应用视频声音测试', ppt:'5', vis:['ok','声音测试'],
       render() {
         return `<div class="pad">
@@ -1394,19 +1431,7 @@ const mediaFileIds = [
         const articleHtml = media.articles(a,can).map(resource => `<div class="art" data-act="resource" data-url="${esc(resource.url)}"><div class="ph">${resource.coverImageUrl ? `<img class="media-img" src="${esc(resource.coverImageUrl)}" alt="${esc(resource.title)}" loading="lazy">` : '推文封面'}</div><div>${esc(resource.title)}</div></div>`).join('');
 
         const appVideos = media.videos({...a,resources},can);
-        const images = a.attachmentImages || [];
-        const videos = a.attachmentVideos || [];
-        const files = a.attachmentFiles || [];
-        const unavailable = label => `<div class="card cp mut">${label}暂无法访问</div>`;
-        const attachmentImagesHtml = images.length ? `<div class="st">应用图片（${images.length}）</div><div class="g2">${images.map(({index,url}) => url
-          ? `<button type="button" class="file" data-act="resource" data-url="${esc(url)}"><img class="media-img" src="${esc(url)}" alt="应用图片 ${index}" loading="lazy"></button>`
-          : unavailable('图片 ' + index)).join('')}</div>` : '';
-        const attachmentVideosHtml = videos.length ? `<div class="st">应用视频（${videos.length}）</div>${videos.map(({index,url}) => url
-          ? videoHtml([{src:url, title:'应用视频 ' + index}], '', true)
-          : unavailable('视频 ' + index)).join('')}` : '';
-        const attachmentFilesHtml = files.length ? `<div class="st">应用文件（${files.length}）</div><div class="g2">${files.map(({index,url}) => url
-          ? `<button type="button" class="file" data-act="resource" data-url="${esc(url)}">查看应用文件 ${index}</button>`
-          : unavailable('文件 ' + index)).join('')}</div>` : '';
+        const { imagesHtml, videosHtml, filesHtml } = attachmentCards(a);
         const fileResources = resources.filter(
           resource =>
             ['single_page','document','doc','pdf','ach'].includes(resource.kind)
@@ -1416,7 +1441,7 @@ const mediaFileIds = [
           ? `<div class="g2">${fileResources
               .map(
                 resource =>
-                  `<div class="file" data-act="resource" data-url="${esc(
+                  `<button type="button" class="file" data-act="preview" data-url="${esc(
                     media.urls(resource.resourceFileUrl)[0] || resource.externalUrl || ''
                   )}">
                     <span class="fico">${
@@ -1427,11 +1452,11 @@ const mediaFileIds = [
                       ${
                         resource.resourceFileUrl ||
                         resource.externalUrl
-                          ? '点击查看或下载'
+                          ? '点击预览'
                           : '文件待上传'
                       }
                     </div>
-                  </div>`
+                  </button>`
               )
               .join('')}</div>`
           : a.cloudId
@@ -1453,12 +1478,12 @@ const mediaFileIds = [
         st.consultQ = { tab: 0, app: a.id };
         return `<div class="crumb">${esc(crumb)}</div><div class="pad">
           <div class="card cp"><div style="font-size:18px;font-weight:600;margin-bottom:8px">${a.name}</div><div style="color:#555;line-height:1.7;font-size:13px">${esc(a.desc)}</div></div>
-          <div class="card ph app-main-media${a.mainImageUrl ? ' has-image' : ''}">${a.mainImageUrl ? `<img class="media-img" src="${esc(a.mainImageUrl)}" alt="${esc(a.name)}">` : '应用图示'}</div>
+          ${a.mainImageUrl ? `<button type="button" class="card ph app-main-media has-image" data-act="preview" data-kind="image" data-url="${esc(a.mainImageUrl)}"><img class="media-img" src="${esc(a.mainImageUrl)}" alt="${esc(a.name)}"></button>` : '<div class="card ph app-main-media">应用图示</div>'}
           ${relatedCloudRecord(APPS, a.targetApplication === a.cloudId ? null : a.targetApplication, 'app-detail', '相关应用')}
           ${relatedCloudRecords(applicationProducts(a), 'product-detail', '相关产品')}
-          ${attachmentImagesHtml}
-          ${attachmentVideosHtml}
-          ${attachmentFilesHtml}
+          ${imagesHtml}
+          ${videosHtml}
+          ${filesHtml}
           ${articleHtml ? `<div class="st">相关推文</div><div class="hscroll">${articleHtml}</div>` : ''}
           ${can(a.access)?videoHtml(appVideos,'应用视频',true):''}
 
@@ -1726,6 +1751,36 @@ const mediaFileIds = [
   const ALLOW_EMPTY = true;
   // 测试阶段提交认证后直接成为认证会员；上线前改为 false，恢复“审核中”流程
   const AUTO_CERTIFY = true;
+  function attachmentCards(app) {
+    const images = app.attachmentImages || [], videos = app.attachmentVideos || [], files = app.attachmentFiles || [];
+    const unavailable = label => `<div class="card cp mut">${label}暂无法访问</div>`;
+    const imagesHtml = images.length ? `<div class="st">应用图片（${images.length}）</div><div class="g2">${images.map(({index,url}) => url
+      ? `<button type="button" class="file" data-act="preview" data-kind="image" data-url="${esc(url)}"><img class="media-img" src="${esc(url)}" alt="应用图片 ${index}" loading="lazy"></button>`
+      : unavailable('图片 ' + index)).join('')}</div>` : '';
+    const videosHtml = videos.length ? `<div class="st">应用视频（${videos.length}）</div>${videos.map(({index,url}) => url
+      ? videoHtml([{src:url, title:'应用视频 ' + index}], '', true)
+      : unavailable('视频 ' + index)).join('')}` : '';
+    const filesHtml = files.length ? `<div class="st">应用文件（${files.length}）</div><div class="g2">${files.map(({index,url}) => url
+      ? `<button type="button" class="file" data-act="preview" data-url="${esc(url)}">应用文件 ${index}<span class="mut">点击预览</span></button>`
+      : unavailable('文件 ' + index)).join('')}</div>` : '';
+    return {imagesHtml, videosHtml, filesHtml};
+  }
+
+  function attachmentDemoHtml() {
+    if (!can('certified')) return '<div class="audio-note">认证后可查看应用附件。</div>';
+    if (attachmentState === 'loading') return '<p class="audio-note">正在读取应用附件…</p>';
+    const live = attachmentState === 'ready' && APPS.find(a => a.cloudId && a.name === '智能穿戴设备密封与防护解决方案(test)' && can(a.access));
+    const samples = {
+      attachmentImages:[1,2].map(index => ({index,url:`demo/figure-${index}.png`})),
+      attachmentFiles:[{index:1,url:'demo/attachment-check.pdf'}]
+    };
+    const cards = attachmentCards(live || samples);
+    const note = live ? `<div class="st">${esc(live.name)}</div>`
+      : '<div class="st">附件预览样例</div><p class="audio-note">未读取到云端应用，以下为本地示例。点右上角可重试。</p>';
+    return note + '<p class="audio-note">点开图片或文件后可放大、左右滑动。点「关闭」返回。</p>' +
+      (cards.imagesHtml + cards.filesHtml || '<p class="audio-note">当前应用暂未添加图片或文件。</p>');
+  }
+
   function audioOriginal() {
     if (!can('certified')) return '<div class="audio-note">认证后可查看应用原片。</div>';
     if (audioState === 'loading') return '<div class="audio-note">正在读取 CloudBase 应用视频…</div>';
@@ -1930,6 +1985,10 @@ const mediaFileIds = [
         return toast('此入口暂未开放');
       }
       case 'article': return go('webview', { t: d.t });
+      case 'preview':
+        if (!d.url) return toast('附件暂不可用');
+        if (!window.ITWAttachment) return toast('预览组件未加载，请刷新页面');
+        return window.ITWAttachment.open(t);
       case 'resource':
         if (!d.url) return toast('资源内容待上传');
         if (!/^https?:\/\//i.test(d.url)) {
@@ -2380,7 +2439,12 @@ const mediaFileIds = [
     if (sampleMode) return false;
     updateSearchStatus('正在读取产品和应用…');
     const checkingAudio = cur().page === 'audio-check';
+    const checkingAttachments = cur().page === 'attachment-check';
     const catalog = syncIndustriesFromCloudBase().then(ok => {
+      if (checkingAttachments) {
+        attachmentState = ok ? 'ready' : 'failed';
+        if (cur().page === 'attachment-check') $('attachment-demo').innerHTML = attachmentDemoHtml();
+      }
       if (checkingAudio) {
         audioState = ok ? 'ready' : 'failed';
         if (cur().page === 'audio-check') $('audio-cloud').innerHTML = audioOriginal();
@@ -2391,7 +2455,7 @@ const mediaFileIds = [
     const sampleLink = searchDemo ? '<br><a style="display:inline-block;padding:12px 0;color:#8a1538" href="?demo=1&amp;role=certified&amp;check=links&amp;sample=1&amp;' + demoQuery + '">' + (demoApplication ? '用样例查看排序' : '用样例测试搜索') + '（非实时数据）</a>' : '';
     updateSearchStatus(apps && products ? '' : '云端数据未完整加载，关联结果可能不全。请点右上角刷新。' + sampleLink);
     if (apps && products) openDemoApplication();
-    return checkingAudio ? apps : apps && products;
+    return (checkingAudio || checkingAttachments) ? apps : apps && products;
   }
 
   S.stack = [frame(appsDemo ? 'apps' : 'index')];
@@ -2416,7 +2480,9 @@ const mediaFileIds = [
     });
   }
   const initialQuery = demoApplication || CLIENT_PARAMS.get('q')?.trim().slice(0, 100);
-  if (audioDemo) {
+  if (attachmentDemo) {
+    S.stack.push(frame('attachment-check'));
+  } else if (audioDemo) {
     S.stack.push(frame('audio-check'));
   } else if (initialQuery) {
     const searchFrame = frame('search');

@@ -78,44 +78,59 @@ async function secondaryProducts(row) {
     .map(item => ({ ...item, label: '产品' }))
 }
 
-function videoFiles(value) {
+function mediaFiles(value) {
   if (!value) return []
-  if (Array.isArray(value)) return value.flatMap(videoFiles)
+  if (Array.isArray(value)) return value.flatMap(mediaFiles)
   if (typeof value === 'object') {
-    return videoFiles(value.tempFileURL || value.download_url || value.fileID || value.fileId ||
+    return mediaFiles(value.tempFileURL || value.download_url || value.fileID || value.fileId ||
       value.cloudPath || value.url || value.value)
   }
   if (typeof value !== 'string') return []
   const src = value.trim()
   if (/^[\[{]/.test(src)) {
-    try { return videoFiles(JSON.parse(src)) } catch (_) { return [] }
+    try { return mediaFiles(JSON.parse(src)) } catch (_) { return [] }
   }
   return /^(cloud|https):\/\//i.test(src) ? [src] : []
 }
 
-// 详情页单独读取视频，媒体字段或临时地址不可用时仍保留已有的关联链接。
-async function applicationVideos(item) {
+// 详情页单独读取附件，媒体字段或临时地址不可用时仍保留已有的关联链接。
+async function applicationMedia(item) {
   if (!auth.can('certified') || !auth.can(item.access)) return {}
   const api = models()
   const { data, error } = await api.applications.get({
-    filter: { where: { _id: { $eq: item.id } } }, select: { attachmentVideos: true }
+    filter: { where: { _id: { $eq: item.id } } }, select: { attachmentVideos: true, attachmentImages: true, attachmentFiles: true, mainImage: true }
   })
   if (error) throw error
-  const sources = [...new Set(videoFiles(data && data.attachmentVideos))]
-  const ids = sources.filter(s => s.startsWith('cloud://'))
+  const unique = field => [...new Set(mediaFiles(data && data[field]))]
+  const sources = unique('attachmentVideos')
+  const images = unique('attachmentImages')
+  const documents = unique('attachmentFiles')
+  const cover = unique('mainImage')[0]
+  const ids = [...new Set([...sources, ...images, ...documents, cover].filter(s => s && s.startsWith('cloud://')))]
   const urls = new Map()
-  if (ids.length) {
+  for (let start = 0; start < ids.length; start += 50) {
     try {
-      const result = await wx.cloud.getTempFileURL({ fileList: ids })
+      const result = await wx.cloud.getTempFileURL({ fileList: ids.slice(start, start + 50) })
       for (const file of result.fileList || []) {
         if (/^https:\/\//i.test(file.tempFileURL)) urls.set(file.fileID, file.tempFileURL)
       }
-    } catch (_) { /* HTTPS 视频仍可播放。 */ }
+    } catch (_) { /* 保留其他已解析的附件。 */ }
   }
+  const resolve = s => urls.get(s) || (s && s.startsWith('https://') ? s : '')
   const videos = sources.map((s,i) => ({
-    id: 'attachment-' + i, title: '应用视频 ' + (i+1), src: urls.get(s) || (s.startsWith('https://') ? s : '')
+    id: 'attachment-' + i, title: '应用视频 ' + (i+1), src: resolve(s)
   })).filter(v => v.src)
-  return { videos, videoError: videos.length !== sources.length }
+  return {
+    videos, videoError: videos.length !== sources.length,
+    cover: resolve(cover),
+    images: images.map(resolve).filter(Boolean),
+    imageError: images.some(s => !resolve(s)),
+    documents: documents.map((s,i) => ({
+      id: 'file-' + i, title: '应用文件 ' + (i+1), url: resolve(s),
+      fileID: s.startsWith('cloud://') ? s : '',
+      type: (s.split(/[?#]/)[0].match(/\.([a-z0-9]+)$/i)?.[1] || '').toLowerCase()
+    }))
+  }
 }
 
 async function detail(type, id) {
@@ -123,7 +138,7 @@ async function detail(type, id) {
   const item = entry(type, row)
   if (!item || !auth.can(item.access)) return item
 
-  const clips = type === 'app' ? applicationVideos(item).catch(() => ({videoError:true})) : null
+  const attachments = type === 'app' ? applicationMedia(item).catch(() => ({attachmentError:true})) : null
   const destinations = Object.entries(MODELS[type].targets).map(async ([field, targetType]) => {
     const targetId = relationId(row, field)
     if (!targetId || (targetType === type && targetId === id)) return null
@@ -136,8 +151,8 @@ async function detail(type, id) {
   item.links = (await Promise.allSettled(destinations)).flatMap(result =>
     result.status === 'fulfilled' && result.value ? result.value : []
   )
-  if (clips) {
-    const result = await clips
+  if (attachments) {
+    const result = await attachments
     if (auth.can('certified') && auth.can(item.access)) Object.assign(item, result)
   }
   return item

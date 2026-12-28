@@ -12,7 +12,22 @@
 </template>
 <block wx:if="{{cloudMode}}">
   <view class="cloud-detail-wrap"><template is="cloud-detail" data="{{item:cloudItem,loading:cloudLoading,error:cloudError,lock:lock}}" /></view>
-  <view wx:if="{{cloudItem && !lock && ((cloudItem.videos && cloudItem.videos.length) || cloudItem.videoError)}}" class="cloud-videos">
+  <view wx:if="{{cloudItem && !lock}}" class="cloud-media">
+    <view wx:if="{{cloudItem.attachmentError}}" class="card card-pad">附件暂时无法加载，请稍后重试。</view>
+    <image wx:if="{{cloudItem.cover}}" class="card app-cover" src="{{cloudItem.cover}}" bindtap="previewImage" data-url="{{cloudItem.cover}}" mode="widthFix" />
+    <view wx:if="{{cloudItem.images && cloudItem.images.length}}" class="section-title">应用图片</view>
+    <view class="grid2" wx:if="{{cloudItem.images && cloudItem.images.length}}">
+      <image class="attachment-thumb" wx:for="{{cloudItem.images}}" wx:key="*this" src="{{item}}" mode="aspectFill" bindtap="previewImage" data-group="images" data-url="{{item}}" />
+    </view>
+    <view wx:if="{{cloudItem.imageError}}" class="card card-pad">部分图片暂时无法加载。</view>
+    <block wx:if="{{cloudItem.documents && cloudItem.documents.length}}">
+      <view class="section-title">应用文件</view>
+      <view class="grid2 files">
+        <view class="cell file" wx:for="{{cloudItem.documents}}" wx:key="id" bindtap="openDocument" data-url="{{item.url}}" data-file-id="{{item.fileID}}" data-type="{{item.type}}">
+          <view>{{item.title}}</view><view class="muted">点击预览</view>
+        </view>
+      </view>
+    </block>
     <template is="app-videos" data="{{videos:cloudItem.videos}}" />
     <view wx:if="{{cloudItem.videoError}}" class="card card-pad">部分视频未能加载，请稍后重试。</view>
   </view>
@@ -24,7 +39,7 @@
     <view class="title">{{app.name}}</view>
     <view class="desc">{{restricted ? publicSummary : app.desc}}</view>
   </view>
-  <image wx:if="{{cover}}" class="card diagram app-cover" src="{{cover}}" mode="aspectFit" /><view wx:else class="card ph diagram">应用图示</view>
+  <image wx:if="{{cover}}" class="card diagram app-cover" src="{{cover}}" bindtap="previewImage" data-url="{{cover}}" mode="aspectFit" /><view wx:else class="card ph diagram">应用图示</view>
 
   <view wx:if="{{restricted}}" class="preview-gate">
     <view class="teaser-copy"><view class="gate-title">{{app.name}}</view><view class="preview-fade"><view>{{publicSummary}}</view><view class="context-copy">{{publicContext}}</view></view></view>

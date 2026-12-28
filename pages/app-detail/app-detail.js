@@ -48,11 +48,44 @@ Page({
     if (!e.currentTarget.dataset.url) return wx.showToast({title:'推文暂未提供',icon:'none'})
     wx.navigateTo({ url: '/pages/webview/webview?url=' + encodeURIComponent(e.currentTarget.dataset.url) })
   },
-  openDocument(e) {
-    if (!auth.can(this.data.app.access)) return
-    const url=e.currentTarget.dataset.url
-    if (!url) return wx.showToast({title:'文件暂未提供',icon:'none'})
-    wx.downloadFile({url,success:r=>{if(r.statusCode!==200)return wx.showToast({title:'文件下载失败',icon:'none'});wx.openDocument({filePath:r.tempFilePath,showMenu:true,fail:()=>wx.showToast({title:'文件无法打开',icon:'none'})})},fail:()=>wx.showToast({title:'文件下载失败',icon:'none'})})
+  canViewFiles() {
+    const item = this.data.cloudMode ? this.data.cloudItem : this.data.app
+    return !!item && !this.data.lock && !this.data.restricted && auth.can(item.access) &&
+      (!this.data.cloudMode || auth.can('certified'))
+  },
+  previewImage(e) {
+    if (!this.canViewFiles()) return
+    const {url, group} = e.currentTarget.dataset
+    const urls = group === 'images' ? this.data.cloudItem.images : [url]
+    if (url && urls.includes(url)) wx.previewImage({current:url, urls,
+      fail:()=>wx.showToast({title:'图片暂时无法预览',icon:'none'})})
+  },
+  async openDocument(e) {
+    if (!this.canViewFiles() || this.openingFile) return
+    const {url, fileId, type} = e.currentTarget.dataset
+    const fileType = type || (url || '').split(/[?#]/)[0].split('.').pop().toLowerCase()
+    const notify = title => wx.showToast({title,icon:'none'})
+    if (!url && !fileId) return notify('附件暂不可用')
+    if (/^(jpe?g|png|webp|gif|bmp|avif|jfif)$/.test(fileType) && url) return this.previewImage(e)
+    const request = this.openingFile = {}
+    wx.showLoading({title:'正在打开…',mask:true})
+    try {
+      // 微信阅读器需要本地临时路径。只写临时缓存，不保存到用户文件。
+      const result = fileId ? await wx.cloud.downloadFile({fileID:fileId}) :
+        await new Promise((success, fail) => wx.downloadFile({url, success, fail}))
+      if (this.openingFile !== request || !this.canViewFiles()) return
+      if (!result.tempFilePath || (result.statusCode && result.statusCode !== 200)) throw Error('file')
+      const options = {filePath:result.tempFilePath, showMenu:false}
+      if (/^(pdf|docx?|xlsx?|pptx?)$/.test(fileType)) options.fileType = fileType
+      await wx.openDocument(options)
+    } catch (_) {
+      if (this.openingFile === request) notify('文件暂时无法预览')
+    } finally {
+      if (this.openingFile === request) {
+        this.openingFile = null
+        wx.hideLoading()
+      }
+    }
   },
   openSinglePage() { if(!auth.can(this.fullApp.access))return;wx.navigateTo({ url: '/pages/kb-doc/kb-doc?id=' + this.data.app.singlePageDocId }) },
   openAch() {
@@ -66,11 +99,12 @@ Page({
     this.playingId = id
   },
   onHide() {
+    if (this.openingFile) { this.openingFile = null; wx.hideLoading() }
     this.catalogRequest = null
     if (this.playingId) wx.createVideoContext(this.playingId, this).pause()
     this.playingId = null
   },
-  onUnload() { this.catalogRequest = null },
+  onUnload() { this.onHide() },
   onVideoError() { wx.showToast({title:'视频暂时无法播放，请稍后重试',icon:'none'}) },
   onShareAppMessage() {
     if (this.data.cloudMode) return this.data.cloudItem

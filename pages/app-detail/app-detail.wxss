@@ -12,7 +12,8 @@
 .file .muted { font-weight: normal; margin-top: 6rpx; }
 
 
-.cloud-videos { padding: 0 24rpx 160rpx; }
+.attachment-thumb { width:100%; height:220rpx; border-radius:16rpx; }
+.cloud-media { padding: 0 24rpx 160rpx; }
 .media-video { display:block;width:100%;height:380rpx; }
 .container { padding-bottom:200rpx; }
 .cloud-detail-wrap .container { padding-bottom:0; }

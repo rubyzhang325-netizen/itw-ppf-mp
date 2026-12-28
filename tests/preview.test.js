@@ -397,3 +397,45 @@ test('audio demo uses the live pump attachment, handles failure and respects acc
  assert.doesNotMatch(html(),/real\.mp4/)
  assert.match(elements.get('body').innerHTML,/audio-check\.mp4/)
 })
+
+test('image and document taps stay inside the app, including JPG document attachments',async()=>{
+ const {api,context,events}=loadPreview('?demo=1&role=certified')
+ const app=api.APPS[0]
+ app.mainImageUrl='https://test/cover.jpg'
+ app.attachmentImages=[{index:1,url:'https://test/thumb.webp'}]
+ app.attachmentFiles=[{index:1,url:'https://test/data.pdf?sign=x'},{index:2,url:'https://test/part.JPG?sign=y'}]
+ app.resources=[{kind:'document',access:'certified',title:'手册',resourceFileUrl:'https://test/doc.pdf'}]
+ const render=()=>api.PAGES['app-detail'].render({},{id:app.id})
+ const html=render()
+ assert.equal((html.match(/data-act="preview"/g)||[]).length,5)
+ assert.doesNotMatch(html,/data-act="resource" data-url="https:\/\/test\//)
+ let selected
+ context.open=()=>assert.fail('must not navigate to attachment')
+ context.ITWAttachment={open:el=>{selected=el.dataset.url}}
+ await events.click[0]({target:{closest:()=>({dataset:{act:'preview',url:app.attachmentFiles[0].url}})}})
+ assert.equal(selected,app.attachmentFiles[0].url)
+ api.S.user={role:'guest'}
+ assert.doesNotMatch(render(),/data-act="preview"|thumb.webp|part.JPG|data.pdf|doc.pdf/)
+})
+
+test('attachment demo uses live wearable files, labels fallback and does not expose attachments to guests',async()=>{
+ const {api,elements,context}=loadPreview('?demo=1&role=certified&check=preview')
+ assert.equal(api.S.stack.at(-1).page,'attachment-check')
+ const list=records=>({list:async()=>({data:{records}})})
+ const app={_id:'w',code:'wearable',name:'智能穿戴设备密封与防护解决方案(test)',applicationCategory:'cat',attachmentImages:['https://test/phone.png'],attachmentFiles:['https://test/guide.pdf']}
+ const models={industries:list([{_id:'e',code:'electronics',name:'电子'}]),application_categories:list([{_id:'cat',industry:'e',name:'智能手机'}]),
+  applications:list([app]),product:list([]),application_articles:list([]),application_videos:list([]),application_documents:list([]),application_ach:list([])}
+ context.cloudbase={init:()=>({models,callFunction:async()=>({result:{ok:true,modules:[]}})})}
+ assert.equal(await api.syncCatalog(),true)
+ const html=()=>elements.get('attachment-demo').innerHTML
+ assert.match(html(),/phone.png/)
+ assert.match(html(),/guide.pdf/)
+ assert.doesNotMatch(html(),/本地示例/)
+ models.applications={list:async()=>({error:new Error('offline')})}
+ assert.equal(await api.syncCatalog(),false)
+ assert.match(html(),/本地示例/)
+ assert.match(html(),/attachment-check\.pdf/)
+ assert.doesNotMatch(html(),/guide.pdf/)
+ api.S.user={role:'guest'}
+ assert.doesNotMatch(api.PAGES['attachment-check'].render(),/data-act="preview"/)
+})
