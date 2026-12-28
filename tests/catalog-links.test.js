@@ -7,11 +7,11 @@ test('CloudBase catalog navigation uses configured IDs and respects visibility',
   const user = { role: 'certified' }
   global.wx = { cloud: {}, getStorageSync: () => user }
   const apps = {
-    a: { _id: 'a', name: '来源', accessLevel: 'certified', targetApplication: { _id: 'b' }, targetProduct: 'p' },
+    a: { _id: 'a', name: '来源', applicationCategory:'s', accessLevel: 'certified', targetApplication: { _id: 'b' }, targetProduct: 'p' },
     b: { _id: 'b', name: '目标应用', accessLevel: 'certified', targetApplication: 'b', targetProduct: 'hidden' }
   }
   const products = {
-    p: { _id: 'p', name: '目标产品', accessScope: 'member', '@targetApplication': { v1: { record: { _id: 'a' } } } },
+    p: { _id: 'p', name: '目标产品', brand:'Plexus',series:'结构胶', accessScope: 'member', '@targetApplication': { v1: { record: { _id: 'a' } } } },
     hidden: { _id: 'hidden', name: '隐藏产品', accessScope: 'member', visible: false }
   }
   const model = rows => ({
@@ -27,7 +27,11 @@ test('CloudBase catalog navigation uses configured IDs and respects visibility',
   const load = Module._load
   t.mock.method(Module, '_load', function (name, ...args) {
     if (name === '@cloudbase/wx-cloud-client-sdk') {
-      return { init: () => ({ models: { applications: model(apps), product: model(products) } }) }
+      return { init: () => ({ models: {
+        applications: model(apps), product: model(products),
+        industries:model([{_id:'e',code:'electronics',name:'电子'}]),
+        application_categories:model([{_id:'s',code:'electronics_phone',name:'智能手机',industry:'e'}])
+      } }) }
     }
     return load.call(this, name, ...args)
   })
@@ -36,6 +40,8 @@ test('CloudBase catalog navigation uses configured IDs and respects visibility',
   await links.showSources(page, 'app')
   assert.deepEqual(page.data.cloudSources.map(item => item.id), ['a', 'b'])
   await links.showDetail(page, 'app', 'a')
+  assert.equal(page.data.cloudItem.ind.id,'electronics')
+  assert.equal(page.data.cloudItem.sub.name,'智能手机')
   assert.deepEqual(page.data.cloudItem.links.map(item => item.url), [
     '/pages/app-detail/app-detail?cloud=1&id=b',
     '/pages/product-detail/product-detail?cloud=1&id=p'
@@ -76,6 +82,9 @@ test('CloudBase catalog navigation uses configured IDs and respects visibility',
   await links.showDetail(page, 'app', 'a')
   assert.deepEqual(productIds(), ['first','second','p'])
   await links.showDetail(page, 'product', 'p')
+  assert.equal(page.data.cloudItem.brandName,'Plexus')
+  assert.equal(page.data.cloudItem.series,'结构胶')
+  assert.deepEqual((await links.brandProducts('Plexus')).map(p=>p.id),['p'])
   assert.deepEqual(page.data.cloudItem.links.map(item => item.id), ['a'])
   await links.showDetail(page, 'app', 'b')
   assert.deepEqual(page.data.cloudItem.links, [])

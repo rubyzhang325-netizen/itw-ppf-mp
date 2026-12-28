@@ -7,6 +7,13 @@ Page({
   onLoad(q) {
     this.setData({ type: q.type || 'video' })
     wx.setNavigationBarTitle({ title: '产品培训' })
+    this.selectCategory({industryId:q.industryId, category:q.subId ? {id:q.subId} : null})
+  },
+  selectCategory(q) {
+    if (q.industryId) {
+      const pos = require('../../utils/app-preview').position(this.data.industries, q.industryId, q.category)
+      this.setData({indIndex:pos.ind, subIndex:pos.sub})
+    }
     this.refresh()
   },
   onShow() { this.setData({ lock: auth.lockFor('certified') }) },

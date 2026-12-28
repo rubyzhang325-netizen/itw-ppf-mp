@@ -56,7 +56,10 @@ async function getRow(type, id, includeTargets) {
   if (!api || !id) return null
   const { data, error } = await api[MODELS[type].name].get({
     filter: { where: { _id: { $eq: id } } },
-    select: fields(type, includeTargets)
+    select: {
+      ...fields(type, includeTargets),
+      ...(includeTargets ? (type === 'app' ? {applicationCategory:{_id:true}} : {brand:true,series:true}) : {})
+    }
   })
   if (error) throw error
   return data
@@ -133,11 +136,27 @@ async function applicationMedia(item) {
   }
 }
 
+async function pathFor(type, row) {
+  if (type === 'product') return { brandName:row.brand || '', series:row.series || '' }
+  const categoryId = relationId(row, 'applicationCategory')
+  if (!categoryId) return {}
+  const catalog = await libraryCatalog()
+  const cat = catalog.categories.find(c => c._id === categoryId && c.visible !== false)
+  if (!cat) return {}
+  const {libraryOrder} = require('./app-preview')
+  const industry = libraryOrder([],catalog).find(i => i.subs.some(s => s.id === (cat.code || cat._id)))
+  return industry ? {
+    ind:{id:industry.id, name:industry.name},
+    sub:{id:cat.code || cat._id, name:cat.name}
+  } : {}
+}
+
 async function detail(type, id) {
   const row = await getRow(type, id, true)
   const item = entry(type, row)
   if (!item || !auth.can(item.access)) return item
 
+  const path = pathFor(type,row).catch(() => ({}))
   const attachments = type === 'app' ? applicationMedia(item).catch(() => ({attachmentError:true})) : null
   const destinations = Object.entries(MODELS[type].targets).map(async ([field, targetType]) => {
     const targetId = relationId(row, field)
@@ -151,6 +170,7 @@ async function detail(type, id) {
   item.links = (await Promise.allSettled(destinations)).flatMap(result =>
     result.status === 'fulfilled' && result.value ? result.value : []
   )
+  Object.assign(item, await path)
   if (attachments) {
     const result = await attachments
     if (auth.can('certified') && auth.can(item.access)) Object.assign(item, result)
@@ -186,6 +206,16 @@ async function libraryCatalog() {
     listRecords('category', { ...fields, description: true, industry: { _id: true } })
   ])
   return { industries, categories: categories.map(c => ({ ...c, industryId: relationId(c, 'industry') })) }
+}
+
+// A CloudBase brand can contain series not present in the packaged catalog.
+async function brandProducts(name) {
+  const rows = await listRecords('product', {...fields('product',false), brand:true, series:true})
+  return rows.flatMap(row => {
+    if (String(row.brand || '').trim().toLowerCase() !== name.trim().toLowerCase()) return []
+    const item = entry('product',row)
+    return item && auth.can(item.access) ? [{...item,series:row.series || ''}] : []
+  })
 }
 
 async function sources(type) {
@@ -253,4 +283,4 @@ async function showSources(page, type) {
   }
 }
 
-module.exports = { relationId, route, showDetail, showSources, searchCatalog, libraryCatalog }
+module.exports = { relationId, route, showDetail, showSources, brandProducts, searchCatalog, libraryCatalog }

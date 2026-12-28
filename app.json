@@ -53,6 +53,7 @@
     ]
   },
   "usingComponents": {
+    "detail-path": "/components/detail-path/detail-path",
     "float-bar": "/components/float-bar/float-bar",
     "lock-mask": "/components/lock-mask/lock-mask",
     "industry-nav": "/components/industry-nav/industry-nav",

@@ -1,4 +1,4 @@
-<view class="breadcrumb">专属知识库 > 公司介绍</view>
+<detail-path wx:if="{{!lock}}" kind="kb-company" label="公司介绍" />
 <view class="container {{lock ? 'blurred' : ''}}">
   <view class="grid2">
     <view class="cell item" wx:for="{{list}}" wx:key="id" bindtap="open" data-id="{{item.id}}">

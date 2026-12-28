@@ -115,3 +115,58 @@ test('native apps tab defaults to first, keeps detail selection and ignores stal
  await pending
  assert.equal(p.data.sub.name,'智能手机')
 })
+
+test('native detail path uses one-shot tab destinations, category IDs and history depth',async()=>{
+ const path=require('../utils/detail-path')
+ const tabs=require('../utils/tab-target')
+ const apps=page('apps',{role:'certified'})
+ const ind=data.INDUSTRIES.find(i=>i.id==='electronics')
+ const sub=ind.subs.find(s=>s.name==='智能手机')
+ const parents=path('app-detail',{ind,sub})
+ let component,delta,url
+ global.getCurrentPages=()=>['index','search','app-detail','product-detail'].map(name=>({route:'pages/'+name+'/'+name,data:{}}))
+ global.Component=c=>component=c
+ require('../components/detail-path/detail-path')
+ global.wx.navigateBack=q=>{delta=q.delta}
+ global.wx.switchTab=q=>{url=q.url}
+ component.methods.choose({detail:{value:'2'}})
+ assert.equal(delta,3)
+ component.methods.jump.call({data:{parents}},{currentTarget:{dataset:{i:3}}})
+ assert.equal(url,'/pages/apps/apps')
+ apps.onLoad()
+ await apps.onShow()
+ assert.equal(apps.data.sub.name,sub.name)
+ assert.equal(tabs.take('apps'),null)
+ const products=page('products',{role:'certified'})
+ const p=data.PRODUCTS.find(p=>p.series && data.PRODUCTS.find(x=>x.brand===p.brand && x.series).series!==p.series)
+ global.wx.switchTab=q=>{url=q.url}
+ tabs.open(path('product-detail',p)[3])
+ products.onLoad({})
+ await products.onShow()
+ assert.equal(products.data.brand.id,p.brand)
+ assert.equal(products.data.series[products.data.seriesIndex],p.series)
+ assert.equal(url,'/pages/products/products')
+ delete global.Component
+ delete global.getCurrentPages
+})
+
+test('native product detail can return to a CloudBase-only series and reopen its real record',async t=>{
+ const links=require('../utils/catalog-links')
+ const products=page('products',{role:'certified'})
+ global.wx.switchTab=()=>{}
+ const url=links.route('product','id2')
+ t.mock.method(links,'brandProducts',async name=>{
+  assert.equal(name,'新增品牌')
+  return [{id:'id1',series:'第一系列'},{id:'id2',series:'第二系列',url}]
+ })
+ products.onLoad({})
+ require('../utils/tab-target').open(require('../utils/detail-path')('product-detail',{brandName:'新增品牌',series:'第二系列'})[3])
+ await products.onShow()
+ assert.equal(products.data.brand.name,'新增品牌')
+ assert.equal(products.data.seriesIndex,1)
+ assert.deepEqual(products.data.list.map(p=>p.id),['id2'])
+ let destination
+ global.wx.navigateTo=q=>{destination=q.url}
+ products.toDetail({currentTarget:{dataset:products.data.list[0]}})
+ assert.equal(destination,url)
+})

@@ -6,7 +6,7 @@ function loadPreview(search=''){
  const document={getElementById:id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id)},querySelector:s=>s==='.status'?element():null,querySelectorAll:()=>[],addEventListener:(name,fn)=>{(events[name]||=[]).push(fn)},documentElement:element()}
  const context=vm.createContext({document,console,URLSearchParams,location:{search},setInterval(){},setTimeout(){},clearTimeout(){},matchMedia:()=>({matches:false})});context.window=context
  const html=fs.readFileSync(require('node:path').join(__dirname,'../preview.html'),'utf8')
- const scripts=[...html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(([,attrs,body])=>attrs?.includes('src="utils/catalog.js"')?fs.readFileSync(require('node:path').join(__dirname,'../utils/catalog.js'),'utf8'):body)
+ const scripts=[...html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(([,attrs,body])=>attrs?.includes('src="utils/detail-path.js"')?fs.readFileSync(require('node:path').join(__dirname,'../utils/detail-path.js'),'utf8'):attrs?.includes('src="utils/catalog.js"')?fs.readFileSync(require('node:path').join(__dirname,'../utils/catalog.js'),'utf8'):body)
  for(let code of scripts){code=code.replace('  syncCatalog();\n})();','  window.testAPI={PAGES,S,APPS,PRODUCTS,INDUSTRIES,go,frame,marketSingleHtml,marketMultiHtml,saveDraft,restoreDraft,syncCatalog,syncIndustriesFromCloudBase,syncProductsFromCloudBase};\n})();');vm.runInContext(code,context)}
  return {context,api:context.testAPI,elements,events}
 }
@@ -438,4 +438,71 @@ test('attachment demo uses live wearable files, labels fallback and does not exp
  assert.doesNotMatch(html(),/guide.pdf/)
  api.S.user={role:'guest'}
  assert.doesNotMatch(api.PAGES['attachment-check'].render(),/data-act="preview"/)
+})
+
+test('detail path jumps to exact application category, industry default, library or home',async()=>{
+ const {api,events,elements}=loadPreview('?demo=1&role=certified&check=back')
+ const html=()=>elements.get('body').innerHTML
+ const tap=i=>events.click[0]({target:{closest:()=>({dataset:{act:'parent',i:String(i)}})}})
+ await api.syncCatalog()
+ assert.match(html(),/本地导航示例/)
+ const {page,q}=api.S.stack.at(-1)
+ assert.equal(page,'app-detail')
+ assert.match(elements.get('nav').innerHTML,/返回到/)
+ await tap(3)
+ assert.match(html(),/电子 · 智能手机/)
+ api.go(page,q)
+ await tap(2)
+ assert.match(html(),/电子 · 笔记本电脑\/台式机/)
+ api.go(page,q)
+ await tap(1)
+ assert.match(html(),/交通 · 汽车电子/)
+ api.go(page,q)
+ await tap(0)
+ assert.deepEqual(Array.from(api.S.stack,f=>f.page),['index'])
+})
+
+test('cloud category path follows record after reordering and history returns to original search',async()=>{
+ const {api,events,context,elements}=loadPreview('?demo=1&role=certified&check=back')
+ const model=records=>({list:async()=>({data:{records}})})
+ context.cloudbase={init:()=>({models:{
+  industries:model([{_id:'e',code:'electronics',name:'电子'}]),
+  application_categories:model([{_id:'w',industry:'e',name:'智能穿戴',sort:10},{_id:'s',industry:'e',name:'智能手机',sort:20}]),
+  applications:model([{_id:'x',name:'智能穿戴方案',code:'wearable_sealing_protection',applicationCategory:'s'}]),
+  product:model([{_id:'p',name:'MA422',brand:'Plexus',series:'结构胶'}]),
+  application_articles:model([]),application_videos:model([]),application_documents:model([]),application_ach:model([])
+ }})}
+ await api.syncCatalog()
+ const {page,q}=api.S.stack.at(-1)
+ assert.equal(q.id,'wearable_sealing_protection')
+ assert.doesNotMatch(elements.get('body').innerHTML,/本地导航示例/)
+ api.go('product-detail',{id:api.PRODUCTS[0].id})
+ assert.match(elements.get('nav').innerHTML,/智能穿戴方案/)
+ await events.change[0]({target:{closest:()=>true,value:'1'}})
+ assert.deepEqual(Array.from(api.S.stack,f=>f.page),['index','search'])
+ assert.equal(api.S.stack[1].ps.kw,'智能穿戴方案')
+ api.go(page,q)
+ await events.click[0]({target:{closest:()=>({dataset:{act:'parent',i:'3'}})}})
+ assert.match(elements.get('body').innerHTML,/电子 · 智能手机/)
+ assert.match(elements.get('body').innerHTML,/智能穿戴方案/)
+})
+
+test('product series breadcrumb and knowledge ancestors skip intermediate screens',async()=>{
+ const {api,events}=loadPreview('?demo=1&role=certified')
+ const tap=i=>events.click[0]({target:{closest:()=>({dataset:{act:'parent',i:String(i)}})}})
+ const p=api.PRODUCTS.find(p=>p.series && api.PRODUCTS.find(x=>x.brand===p.brand && x.series).series!==p.series)
+ api.go('product-detail',{id:p.id})
+ await tap(3)
+ const active=api.S.stack.at(-1)
+ assert.equal(active.page,'products')
+ assert.ok(active.ps.cat>0)
+ assert.ok(api.PAGES.products.list(active.ps).list.includes(p))
+ api.go('kb')
+ api.go('kb-training')
+ api.go('kb-list',{type:'doc'})
+ api.go('kb-doc',{id:'traffic-2-d1'})
+ await tap(2)
+ assert.equal(api.S.stack.at(-1).page,'kb-training')
+ await tap(1)
+ assert.equal(api.S.stack.at(-1).page,'kb')
 })

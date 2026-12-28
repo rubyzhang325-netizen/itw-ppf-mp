@@ -1,0 +1,10 @@
+<view class="trail">
+  <picker wx:if="{{history.length > 1}}" range="{{history}}" value="0" bindchange="choose">
+    <view class="history">返回到 ▾</view>
+  </picker>
+  <block wx:for="{{parents}}" wx:key="label">
+    <view class="link" role="button" data-i="{{index}}" bindtap="jump" hover-class="pressed">{{item.label}}</view>
+    <text class="sep">›</text>
+  </block>
+  <text class="title">{{current}}</text>
+</view>

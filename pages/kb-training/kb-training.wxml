@@ -1,4 +1,4 @@
-<view class="breadcrumb">专属知识库 > 产品培训</view>
+<detail-path wx:if="{{!lock}}" kind="kb-training" label="产品培训" />
 <view class="{{lock ? 'blurred' : ''}}">
   <view class="search-box" bindtap="toSearch"><text>⌕</text><text class="muted s-ph">搜索培训视频或文档</text></view>
   <view class="container">

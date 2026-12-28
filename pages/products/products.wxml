@@ -18,16 +18,16 @@
   </view>
   <block wx:else>
     <view class="body">
-      <scroll-view scroll-y class="left">
-        <view wx:for="{{brands}}" wx:key="id" class="brand {{brandIndex === index ? 'on' : ''}}" bindtap="onBrand" data-i="{{index}}">
+      <scroll-view scroll-y class="left" scroll-into-view="brand-{{brandIndex}}">
+        <view wx:for="{{brands}}" wx:key="id" id="brand-{{index}}" class="brand {{brandIndex === index ? 'on' : ''}}" bindtap="onBrand" data-i="{{index}}">
           <view class="brand-en">{{item.name}}</view>
           <view wx:if="{{item.cn}}" class="brand-cn">{{item.cn}}</view>
         </view>
       </scroll-view>
       <view class="right">
         <view class="top">
-          <scroll-view scroll-x class="series" enable-flex>
-            <view wx:for="{{series}}" wx:key="*this" class="cat {{seriesIndex === index ? 'on' : ''}}" bindtap="onSeries" data-i="{{index}}">{{item}}</view>
+          <scroll-view scroll-x class="series" scroll-into-view="cat-{{seriesIndex}}" enable-flex>
+            <view wx:for="{{series}}" wx:key="*this" id="cat-{{index}}" class="cat {{seriesIndex === index ? 'on' : ''}}" bindtap="onSeries" data-i="{{index}}">{{item}}</view>
             <view wx:if="{{!series.length}}" class="cat muted">暂无产品</view>
           </scroll-view>
         </view>
@@ -46,10 +46,10 @@
             <view wx:else class="muted brand-intro">品牌介绍待补充</view>
           </view>
           <view class="grid2">
-            <view class="cell prod" wx:for="{{list}}" wx:key="id" bindtap="toDetail" data-id="{{item.id}}">
+            <view class="cell prod" wx:for="{{list}}" wx:key="id" data-url="{{item.url}}" bindtap="toDetail" data-id="{{item.id}}">
               <view class="ph prod-img">产品图</view>
               <view class="prod-name">{{item.name}}</view>
-              <view class="muted prod-code">{{item.series}} · {{item.skus.length}} 个规格</view>
+              <view class="muted prod-code">{{item.series}}<text wx:if="{{item.skus}}"> · {{item.skus.length}} 个规格</text></view>
             </view>
           </view>
         </view>

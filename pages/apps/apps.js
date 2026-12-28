@@ -14,6 +14,12 @@ Page({
   onShow() {
     // 切换标签会复用页面。只有从详情返回时保留原来的选择。
     if (this.shown && !this.returning) this.resetSelection()
+    const target = require('../../utils/tab-target').take('apps')
+    if (target) {
+      this.industryId = target.industryId
+      this.category = target.category
+      this.refresh()
+    }
     this.shown = true
     this.returning = false
     this.setData({ lock: auth.lockFor('registered'), certified: auth.can('certified') })

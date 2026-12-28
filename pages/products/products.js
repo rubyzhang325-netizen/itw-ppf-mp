@@ -15,25 +15,75 @@ Page({
     this.pickBrand(i)
   },
   onShow() {
+    const target = require('../../utils/tab-target').take('products')
     this.setData({ lock: auth.lockFor('registered') })
+    if (this.cloudRows && (!this.cloudBrand || this.data.lock)) {
+      this.cloudRows = null
+      this.setData({brands:mock.BRANDS})
+      this.pickBrand(mock.BRANDS[this.data.brandIndex] ? this.data.brandIndex : 0, this.data.series[this.data.seriesIndex])
+    }
+    if (target) {
+      this.cloudBrand = target.brandName && !target.brand ? target.brandName : ''
+      this.cloudRows = null
+      this.setData({ brands:mock.BRANDS })
+      const i = mock.BRANDS.findIndex(b => b.id === target.brand ||
+        b.name.toLowerCase() === (target.brandName || '').toLowerCase())
+      this.setData({keyword:'',results:[],total:0})
+      this.pickBrand(Math.max(0,i), target.series)
+    }
+    if (this.cloudBrand && !this.data.lock) return this.loadBrand(target?.series || this.data.series[this.data.seriesIndex])
     return catalogLinks.showSources(this, 'product')
   },
 
-  onBrand(e) { this.pickBrand(e.currentTarget.dataset.i) },
+  async loadBrand(selectedSeries) {
+    const request = this.catalogRequest = {}
+    const name = this.cloudBrand
+    this.cloudRows = null
+    this.setData({cloudSources:[], list:[], series:[]})
+    try {
+      const rows = await catalogLinks.brandProducts(name)
+      if (request !== this.catalogRequest || !auth.can('registered')) return
+      if (!rows.length) throw new Error('empty brand')
+      const brands = mock.BRANDS.slice()
+      let index = brands.findIndex(b => b.name.toLowerCase() === name.toLowerCase())
+      if (index < 0) index = brands.length
+      brands[index] = {...(brands[index] || {id:'cloud-' + name}), name, count:rows.length}
+      this.cloudRows = {index,rows}
+      this.setData({brands})
+      this.pickBrand(index, selectedSeries)
+    } catch (_) {
+      if (request === this.catalogRequest) {
+        this.cloudBrand = ''
+        this.setData({brands:mock.BRANDS})
+        const index = mock.BRANDS.findIndex(b=>b.name.toLowerCase()===name.toLowerCase())
+        this.pickBrand(Math.max(0,index),selectedSeries)
+        wx.showToast({title:'未能加载云端品牌，已返回本地产品库',icon:'none'})
+      }
+    }
+  },
+
+  onBrand(e) {
+    this.catalogRequest = null
+    const i = e.currentTarget.dataset.i
+    this.cloudBrand = i === this.cloudRows?.index ? this.data.brands[i].name : ''
+    this.pickBrand(i)
+  },
   onSeries(e) { this.setData({ seriesIndex: e.currentTarget.dataset.i }); this.refresh() },
   toggleIntro() { this.setData({ introOpen: !this.data.introOpen }) },
 
-  pickBrand(i) {
-    const brand = mock.BRANDS[i]
-    const all = mock.PRODUCTS.filter(p => p.brand === brand.id)
+  pickBrand(i, selectedSeries) {
+    const brand = this.data.brands[i]
+    const all = this.cloudRows?.index === i ? this.cloudRows.rows : mock.PRODUCTS.filter(p => p.brand === brand.id)
     const series = all.length ? Array.from(new Set(all.map(p => p.series).filter(Boolean))) : []
-    this.setData({ brandIndex: i, brand, series, seriesIndex: 0, introOpen: false })
+    this.setData({ brandIndex: i, brand, series, seriesIndex: Math.max(0,series.indexOf(selectedSeries)), introOpen: false })
     this.refresh()
   },
 
   refresh() {
     const s = this.data.series[this.data.seriesIndex]
-    this.setData({ list: mock.PRODUCTS.filter(p => p.brand === this.data.brand.id && (!s || p.series === s)) })
+    const rows = this.cloudRows?.index === this.data.brandIndex ? this.cloudRows.rows :
+      mock.PRODUCTS.filter(p => p.brand === this.data.brand.id)
+    this.setData({ list: rows.filter(p => !s || p.series === s) })
   },
 
   onInput(e) {
@@ -46,6 +96,9 @@ Page({
 
   onHide() { this.catalogRequest = null },
   onUnload() { this.catalogRequest = null },
-  toDetail(e) { wx.navigateTo({ url: '/pages/product-detail/product-detail?id=' + e.currentTarget.dataset.id }) }
+  toDetail(e) {
+    const {id, url} = e.currentTarget.dataset
+    wx.navigateTo({ url: url || '/pages/product-detail/product-detail?id=' + id })
+  }
 })
 

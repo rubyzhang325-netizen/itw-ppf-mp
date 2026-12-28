@@ -1,4 +1,4 @@
-<view class="breadcrumb">{{crumb}}</view>
+<detail-path wx:if="{{!lock}}" kind="kb-doc" record="{{d}}" label="{{favItem.title}}" />
 <view class="container {{lock ? 'blurred' : ''}}">
   <view class="viewer">
     <view class="page" wx:for="{{pages}}" wx:key="*this">

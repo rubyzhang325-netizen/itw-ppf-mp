@@ -7,9 +7,9 @@
     </view>
     <view class="right">
       <view class="top">
-        <scroll-view scroll-x class="subs" enhanced show-scrollbar="{{false}}">
+        <scroll-view scroll-x class="subs" scroll-into-view="sub-{{subIndex}}" enhanced show-scrollbar="{{false}}">
           <view wx:for="{{industries[indIndex].subs}}" wx:key="id" wx:for-index="i"
-            class="sub {{subIndex === i ? 'on' : ''}}" bindtap="onSub" data-i="{{i}}">{{item.name}}</view>
+            id="sub-{{i}}" class="sub {{subIndex === i ? 'on' : ''}}" bindtap="onSub" data-i="{{i}}">{{item.name}}</view>
         </scroll-view>
       </view>
       <view class="main"><slot></slot></view>

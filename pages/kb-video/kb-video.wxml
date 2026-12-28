@@ -1,4 +1,4 @@
-<view class="breadcrumb">{{crumb}}</view>
+<detail-path wx:if="{{!lock}}" kind="kb-video" record="{{v}}" />
 <view class="container {{lock ? 'blurred' : ''}}">
   <!-- 正式版替换为 <video src="云存储地址" show-fullscreen-btn /> -->
   <view class="card ph player">

@@ -178,7 +178,14 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); fon
 .mask.library-mask .btnp { margin-top:18px; height:40px; font-size:14px; }
 .blurred { filter: blur(6px); pointer-events: none; user-select: none; }
 .pad { padding: 12px 16px 120px; }
-.crumb { font-size: 12px; color: #888; padding: 10px 16px 2px; }
+.crumb { display:flex; align-items:center; flex-wrap:wrap; padding:5px 12px 8px; font-size:13px; line-height:1.5; color:#686268; }
+.crumb button { background:none; border:0; color:#8a1538; padding:6px 4px; min-height:36px; font:inherit; font-weight:500; cursor:pointer; }
+.crumb button:active { background:#f7e9ee; }
+.crumb i { color:#9b999c; font:16px/1 sans-serif; padding:0 2px; }
+.crumb span { padding:3px 4px; overflow-wrap:anywhere; }
+.nav .jump { position:absolute; left:40px; top:0; height:44px; display:flex; align-items:center; gap:4px; color:#8a1538; font-size:13px; }
+.jump select { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
+.jump:focus-within { outline:2px solid #8a1538; outline-offset:-2px; }
 .card { background: #fff; border-radius: 10px; overflow: hidden; margin-bottom: 12px; }
 .cp { padding: 14px; }
 .ph { background: linear-gradient(135deg, #efe7ea, #dccfd4); color: #7a5a66; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; font-size: 12px; }
@@ -474,6 +481,7 @@ button.file[data-act="preview"]:has(img) { padding:5px; }
   </footer>
 </dialog>
 <script src="web/attachment-preview.js"></script>
+<script src="utils/detail-path.js"></script>
 <script>window.ITW_LOGO = "images/itw-logo.png";</script>
 <script>window.module = {};</script>
 <script src="utils/catalog.js"></script>
@@ -789,7 +797,7 @@ window.ITW_FRONTEND["app-preview"] = module.exports; }
 
   async function syncIndustriesFromCloudBase() {
     try {
-      if (!connectCloudBase()) return false;
+      if (!connectCloudBase()) { catalogUnavailable = true; return false; }
       async function listAll(model, select) {
         const records=[];let pageNumber=1;
         while(true){
@@ -1294,6 +1302,7 @@ const mediaFileIds = [
     new URLSearchParams(window.location.search);
 
   let searchStatus = '';
+  const backDemo = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'back';
   const attachmentDemo = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'preview';
   let attachmentState = 'loading';
   const audioDemo = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'audio';
@@ -1371,6 +1380,20 @@ const mediaFileIds = [
   const floatBar = (bottom) => `<div class="float" style="bottom:${bottom}px"><button class="fb" data-go="search"><span>⌕</span><span>搜索</span></button><button class="fb" data-go="favorites"><span>☆</span><span>收藏</span></button></div>`;
   const actionBar = (fav, consult) => `<div class="abar"><button class="act ${hasFav(fav.type, fav.id) ? 'on' : ''}" data-act="fav"><span>${hasFav(fav.type, fav.id) ? '★' : '☆'}</span><span>收藏</span></button><button class="act" data-act="share"><span>⇪</span><span>转发</span></button>${consult ? `<button class="cbtn" data-go="${consult}">需求咨询</button>` : ''}</div>`;
 
+  function trail(st, page, item, title) {
+    st.parents = window.itwDetailPath(page, item);
+    return `<nav class="crumb" aria-label="当前位置">${st.parents.map((target, i) =>
+      `<button type="button" data-act="parent" data-i="${i}">${esc(target.label)}</button><i aria-hidden="true">›</i>`
+    ).join('')}<span aria-current="page">${esc(title)}</span></nav>`;
+  }
+
+  function productPosition(brand, brandName, series) {
+    const index = Math.max(0, BRANDS.findIndex(b => b.id === brand || (brandName && b.name === brandName)));
+    const list = PRODUCTS.filter(p => p.brand === BRANDS[index]?.id);
+    const categories = [...new Set(list.map(p => p.series).filter(Boolean))];
+    return {brand:index, cat:Math.max(0,categories.indexOf(series))};
+  }
+
   function industryNav(st, content, industries = INDUSTRIES) {
     const ind = industries[st.ind];
     return `<div class="inav-body"><div class="left">${industries.map((x, i) => `<div class="ind ${i === st.ind ? 'on' : ''}" data-act="ind" data-i="${i}">${esc(x.name)}</div>`).join('')}</div><div class="bright"><div class="inav-top"><div class="subs">${ind.subs.map((s, i) => `<div class="sub ${i === st.sub ? 'on' : ''}" data-act="sub" data-i="${i}">${esc(s.name)}</div>`).join('')}</div></div><div class="main">${content}</div></div></div>`;
@@ -1389,7 +1412,7 @@ const mediaFileIds = [
       } },
 
     apps: { title: '应用库', ppt: '5', access: 'public', tab: true, vis: () => ['all', '游客可浏览应用概览'],
-      init: q => ({ ind: 0, sub: 0, industryId: q.ind != null ? INDUSTRIES[+q.ind]?.id : undefined }),
+      init: q => ({ ind: 0, sub: 0, industryId: q.industryId || (q.ind != null ? INDUSTRIES[+q.ind]?.id : undefined), category:q.category }),
       render(st) {
         if (!appIndustries.length) return '<div class="pad mut">暂无可显示的行业</div>';
         Object.assign(st, appPreview.position(appIndustries, st.industryId, st.category));
@@ -1424,7 +1447,7 @@ const mediaFileIds = [
         if(!can(a.access)){
           const gate=appPreview.gate(S.user,a.access);
           const cover=a.publicCoverUrl||a.mainImageUrl||'';
-          return `<div class="crumb">${esc(crumb)}</div><div class="pad"><div class="preview-gate"><div class="card ph app-main-media${cover ? ' has-image' : ''}">${cover?`<img class="media-img" src="${esc(cover)}" alt="${esc(a.name)}">`:'应用图示'}</div><div class="teaser-copy"><div class="preview-title">${esc(a.name)}</div><div class="preview-fade"><p>${esc(appPreview.summary(a,a.sub.name))}</p><p>${esc(a.sub.desc||('探索'+a.sub.name+'领域的应用选型与相关资料。'))}</p></div></div><div class="gate-content"><div class="gate-note">${esc(gate.text)}</div><button class="btnp" data-go="${gate.page||'register'}" ${gate.role?`data-q='{"role":"${gate.role}"}'`:''}>${esc(gate.button)}</button><button class="gate-back" data-go="apps">返回应用库</button></div></div></div>`;
+          return `${trail(st, 'app-detail', a, a.name)}<div class="pad"><div class="preview-gate"><div class="card ph app-main-media${cover ? ' has-image' : ''}">${cover?`<img class="media-img" src="${esc(cover)}" alt="${esc(a.name)}">`:'应用图示'}</div><div class="teaser-copy"><div class="preview-title">${esc(a.name)}</div><div class="preview-fade"><p>${esc(appPreview.summary(a,a.sub.name))}</p><p>${esc(a.sub.desc||('探索'+a.sub.name+'领域的应用选型与相关资料。'))}</p></div></div><div class="gate-content"><div class="gate-note">${esc(gate.text)}</div><button class="btnp" data-go="${gate.page||'register'}" ${gate.role?`data-q='{"role":"${gate.role}"}'`:''}>${esc(gate.button)}</button><button class="gate-back" data-go="apps">返回应用库</button></div></div></div>`;
         }
 
         const resources = (a.resources || []).filter(resource => resource.visible !== false && can(resource.access));
@@ -1476,7 +1499,7 @@ const mediaFileIds = [
         st.fav = { type: 'app', id: a.id, title: a.name, sub: crumb, page: 'app-detail', q };
         st.consult = 'inquiry';
         st.consultQ = { tab: 0, app: a.id };
-        return `<div class="crumb">${esc(crumb)}</div><div class="pad">
+        return `${trail(st, 'app-detail', a, a.name)}<div class="pad">
           <div class="card cp"><div style="font-size:18px;font-weight:600;margin-bottom:8px">${a.name}</div><div style="color:#555;line-height:1.7;font-size:13px">${esc(a.desc)}</div></div>
           ${a.mainImageUrl ? `<button type="button" class="card ph app-main-media has-image" data-act="preview" data-kind="image" data-url="${esc(a.mainImageUrl)}"><img class="media-img" src="${esc(a.mainImageUrl)}" alt="${esc(a.name)}"></button>` : '<div class="card ph app-main-media">应用图示</div>'}
           ${relatedCloudRecord(APPS, a.targetApplication === a.cloudId ? null : a.targetApplication, 'app-detail', '相关应用')}
@@ -1492,9 +1515,9 @@ const mediaFileIds = [
       }, actionBar: true },
 
     products: { title: '产品库', ppt: '7', access: 'registered', tab: true, vis: () => can('registered') ? ['all', '所有用户可见'] : ['no', '无权限用户的进入界面'],
-      init: q => ({ brand: q.brand ? Math.max(0, BRANDS.findIndex(b => b.id === q.brand)) : 0, cat: 0, kw: '', open: false }),
+      init: q => ({ ...productPosition(q.brand,q.brandName,q.series), kw: '', open: false }),
       list(st) {
-        const b = BRANDS[st.brand], all = PRODUCTS.filter(p => p.brand === b.id);
+        const b = BRANDS[st.brand] || {}, all = PRODUCTS.filter(p => p.brand === b.id);
         const series = [...new Set(all.map(p => p.series).filter(Boolean))];
         return { b, series, list: all.filter(p => !series.length || p.series === series[st.cat]) };
       },
@@ -1503,6 +1526,7 @@ const mediaFileIds = [
           <div id="presult">${this.results(st)}</div>`;
       },
       results(st) {
+        if (!BRANDS.length) return '<div class="empty">暂无可显示的产品</div>';
         const tile = (p, sub) => `<div class="tile" data-go="product-detail" data-q='{"id":"${p.id}"}'><div class="ph">产品图</div><div class="tt">${esc(p.name)}</div><div class="ts">${esc(sub)}</div></div>`;
         if (st.kw) {
           const k = st.kw.toLowerCase();
@@ -1523,7 +1547,7 @@ const mediaFileIds = [
         st.fav = { type: 'product', id: p.id, title: p.name, sub: crumb, page: 'product-detail', q };
         st.consult = 'inquiry'; st.consultQ = { tab: 0, product: p.id };
         const txt = t => `<div style="color:#555;line-height:1.7;font-size:13px;white-space:pre-wrap">${esc(t)}</div>`;
-        return `<div class="crumb">${esc(crumb)}</div><div class="pad">
+        return `${trail(st, 'product-detail', p, p.name)}<div class="pad">
           <div class="card ph" style="height:220px;flex-direction:column">产品图<span class="mut">${esc(p.skus[0] && p.skus[0].img || '')}（图片待 ITW 提供）</span></div>
           <div class="card cp"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">${b.logo ? `<img src="${b.logo}" style="height:22px;max-width:70px;object-fit:contain">` : ''}<span class="mut">${esc(b.name + ' ' + b.cn)} · ${esc(p.series)}</span>${p.isNew ? '<span class="tagx" style="background:#8A1538;color:#fff">新品</span>' : ''}</div>
             <div style="font-size:17px;font-weight:600;margin-bottom:6px">${esc(p.name)}</div>
@@ -1657,30 +1681,30 @@ const mediaFileIds = [
       } },
 
     'kb-company': { title: '公司介绍', ppt: '10–11', access: 'certified', vis: () => can('certified') ? ['ok', '有权限用户的进入界面'] : ['no', '无权限用户的进入界面'],
-      render() {
-        return `<div class="crumb">专属知识库 > 公司介绍</div><div class="pad"><div class="g2">${COMPANY.map(c => `<div class="tile" data-go="kb-article" data-q='{"id":"${c.id}"}'><div class="ph" style="height:120px;font-size:14px">${c.title}</div><div class="tt" style="padding-bottom:8px">${c.summary}</div></div>`).join('')}</div></div>`;
+      render(st) {
+        return `${trail(st, 'kb-company', {}, '公司介绍')}<div class="pad"><div class="g2">${COMPANY.map(c => `<div class="tile" data-go="kb-article" data-q='{"id":"${c.id}"}'><div class="ph" style="height:120px;font-size:14px">${c.title}</div><div class="tt" style="padding-bottom:8px">${c.summary}</div></div>`).join('')}</div></div>`;
       } },
 
     'kb-article': { title: '公司介绍', ppt: '11', access: 'certified', vis: () => can('certified') ? ['ok', '有权限用户的进入界面'] : ['no', '无权限用户的进入界面'],
       render(st, q) {
         const c = byId(COMPANY, q.id) || COMPANY[0];
         st.fav = { type: 'doc', id: c.id, title: c.title, sub: '专属知识库 > 公司介绍', page: 'kb-article', q };
-        return `<div class="crumb">专属知识库 > 公司介绍 > ${c.title}</div><div class="pad"><div class="card"><div class="ph" style="height:170px;font-size:15px">${c.title}</div><div class="cp"><div style="font-size:18px;font-weight:600;margin-bottom:10px">${c.title}</div><p style="line-height:1.8;color:#444;margin:0 0 10px">${c.content}</p><p style="line-height:1.8;color:#444;margin:0">${c.content}</p></div></div></div>`;
+        return `${trail(st, 'kb-article', c, c.title)}<div class="pad"><div class="card"><div class="ph" style="height:170px;font-size:15px">${c.title}</div><div class="cp"><div style="font-size:18px;font-weight:600;margin-bottom:10px">${c.title}</div><p style="line-height:1.8;color:#444;margin:0 0 10px">${c.content}</p><p style="line-height:1.8;color:#444;margin:0">${c.content}</p></div></div></div>`;
       }, actionBar: true },
 
     'kb-training': { title: '产品培训', ppt: '10、12', access: 'certified', vis: () => can('certified') ? ['ok', '有权限用户的进入界面'] : ['no', '无权限用户的进入界面'],
-      render() {
-        return `<div class="crumb">专属知识库 > 产品培训</div><div class="sbox tap" data-go="search"><span>⌕</span><span class="mut">搜索培训视频或文档</span></div>
+      render(st) {
+        return `${trail(st, 'kb-training', {}, '产品培训')}<div class="sbox tap" data-go="search"><span>⌕</span><span class="mut">搜索培训视频或文档</span></div>
           <div class="pad" style="padding-top:4px">${[['video', '视频类', 'SOP视频 · VR视频'], ['doc', '文档类', '手册 · 单页 · ACH · 其他']].map(e => `<div class="card tap" data-go="kb-list" data-q='{"type":"${e[0]}"}'><div class="ph" style="height:150px"><div style="font-size:18px;font-weight:600;color:#5b1830">${e[1]}</div><div style="margin-top:5px">${e[2]}</div></div></div>`).join('')}</div>`;
       } },
 
     'kb-list': { title: '产品培训', ppt: '12–13', access: 'certified', vis: () => can('certified') ? ['ok', '有权限用户的进入界面'] : ['no', '无权限用户的进入界面'],
-      init: () => ({ ind: 1, sub: 2 }),
+      init: q => q.industryId ? appPreview.position(INDUSTRIES,q.industryId,q.category) : ({ ind: 1, sub: 2 }),
       render(st, q) {
         const isV = q.type !== 'doc';
         const sub = INDUSTRIES[st.ind].subs[st.sub];
         const items = (isV ? VIDEOS : DOCS).filter(x => x.sub === sub || (x.allSubs && x.ind === INDUSTRIES[st.ind]));
-        return `<div class="crumb">专属知识库 > 产品培训 > ${isV ? '视频' : '文档'}</div>` + industryNav(st, `<div class="g2">${items.map(x => `<div class="tile" data-go="${isV ? 'kb-video' : 'kb-doc'}" data-q='{"id":"${x.id}"}'><div class="ph">${isV ? '<div class="play" style="margin:0;width:34px;height:34px;font-size:13px">▶</div>' : `<b style="font-size:16px">${x.docType}</b>`}</div><div class="tt">${esc(x.title)}</div><div class="ts">${isV ? x.kind : (x.allSubs ? 'PDF · 行业通用' : 'PDF · ' + x.pages + '页')}</div></div>`).join('')}</div>`);
+        return `${trail(st, 'kb-list', {}, isV ? '视频' : '文档')}` + industryNav(st, `<div class="g2">${items.map(x => `<div class="tile" data-go="${isV ? 'kb-video' : 'kb-doc'}" data-q='{"id":"${x.id}"}'><div class="ph">${isV ? '<div class="play" style="margin:0;width:34px;height:34px;font-size:13px">▶</div>' : `<b style="font-size:16px">${x.docType}</b>`}</div><div class="tt">${esc(x.title)}</div><div class="ts">${isV ? x.kind : (x.allSubs ? 'PDF · 行业通用' : 'PDF · ' + x.pages + '页')}</div></div>`).join('')}</div>`);
       } },
 
     'kb-video': { title: '产品培训', ppt: '12', access: 'certified', vis: () => can('certified') ? ['ok', '有权限用户的进入界面'] : ['no', '无权限用户的进入界面'],
@@ -1688,7 +1712,7 @@ const mediaFileIds = [
         const v = byId(VIDEOS, q.id) || VIDEOS[0];
         const crumb = '专属知识库 > 产品培训 > 视频 > ' + (v.allSubs ? v.ind.name : v.sub.name) + ' > ' + v.title;
         st.fav = { type: 'video', id: v.id, title: v.title + '（' + v.kind + '）', sub: crumb, page: 'kb-video', q };
-        return `<div class="crumb">${esc(crumb)}</div><div class="pad"><div class="card ph" style="height:200px;position:relative"><div class="play">▶</div>${v.title}<button class="fsb" style="top:auto;bottom:10px;right:10px" data-act="toast" data-t="全屏播放">⤢</button></div>
+        return `${trail(st, 'kb-video', v, v.title)}<div class="pad"><div class="card ph" style="height:200px;position:relative"><div class="play">▶</div>${v.title}<button class="fsb" style="top:auto;bottom:10px;right:10px" data-act="toast" data-t="全屏播放">⤢</button></div>
           <div class="card cp"><div style="font-size:17px;font-weight:600;margin-bottom:6px">${v.title} <span class="tagx">${v.kind}</span></div><div style="color:#555;line-height:1.7;font-size:13px">${esc(v.desc)}</div></div></div>`;
       }, actionBar: true },
 
@@ -1698,7 +1722,7 @@ const mediaFileIds = [
         const title = q.sales ? d.title + '（销售用源文件）' : d.title;
         const crumb = '专属知识库 > 产品培训 > 文档 > ' + title;
         st.fav = { type: 'doc', id: d.id + (q.sales ? '-s' : ''), title, sub: crumb, page: 'kb-doc', q };
-        return `<div class="crumb">${esc(crumb)}</div><div class="pad"><div class="pdf">${Array.from({ length: d.pages || 3 }, (_, i) => i + 1).map(n => `<div class="pdfp"><h4>${esc(title)}</h4><i></i><i></i><i></i><i></i><i></i><i></i><div class="mut" style="text-align:right">${n} / ${d.pages || 3}</div></div>`).join('')}<button class="fsb" data-act="toast" data-t="全屏打开 PDF">⤢</button></div><p class="mut" style="text-align:center">点击右上角按钮可全屏查看 PDF</p></div>`;
+        return `${trail(st, 'kb-doc', d, title)}<div class="pad"><div class="pdf">${Array.from({ length: d.pages || 3 }, (_, i) => i + 1).map(n => `<div class="pdfp"><h4>${esc(title)}</h4><i></i><i></i><i></i><i></i><i></i><i></i><div class="mut" style="text-align:right">${n} / ${d.pages || 3}</div></div>`).join('')}<button class="fsb" data-act="toast" data-t="全屏打开 PDF">⤢</button></div><p class="mut" style="text-align:center">点击右上角按钮可全屏查看 PDF</p></div>`;
       }, actionBar: true },
 
     faq: { title: '常见问题库', ppt: '反馈4', access: 'registered', vis: () => can('registered') ? ['all', '所有用户可见'] : ['no', '无权限用户的进入界面'],
@@ -1894,7 +1918,37 @@ const mediaFileIds = [
     S.lock = null; S.overlay = null;
     render(true);
   }
-  function back() { if (S.stack.length > 1) { S.stack.pop(); S.lock = null; render(true); } }
+  function returnTo(index) {
+    if (!Number.isInteger(index) || index < 0 || index >= S.stack.length - 1) return;
+    S.stack.length = index + 1;
+    S.lock = S.overlay = null;
+    render(true);
+  }
+  function back() { returnTo(S.stack.length - 2); }
+
+  function jumpTo(target) {
+    if (!target) return;
+    const {page, q} = target;
+    if (PAGES[page].tab) return go(page,q);
+    // Pop to the real ancestor if present. Direct links may have no such history.
+    for (let i = S.stack.length - 2; i >= 0; i--) {
+      const ancestor = S.stack[i];
+      if (ancestor.page !== page || (q.type && ancestor.q.type !== q.type)) continue;
+      if (q.industryId) ancestor.ps = PAGES[page].init(q);
+      return returnTo(i);
+    }
+    S.stack.pop();
+    go(page,q);
+  }
+
+  function historyMenu(page) {
+    if (S.stack.length < 3 || !['app-detail','product-detail','kb-article','kb-video','kb-doc'].includes(page)) return '';
+    const options = S.stack.slice(0,-1).map((f,i) => {
+      const title = f.ps.fav?.title || f.q.nav || PAGES[f.page].title;
+      return `<option value="${i}">${esc(title)}</option>`;
+    }).reverse();
+    return `<label class="jump">返回到 ▾<select aria-label="返回到"><option value="" selected disabled>选择之前的页面</option>${options.join('')}</select></label>`;
+  }
 
   const $ = id => document.getElementById(id);
   function render(scrollTop) {
@@ -1904,14 +1958,23 @@ const mediaFileIds = [
     const teaser = !S.lock && S.user.role === 'guest' && ['apps','products'].includes(f.page);
     const lock = S.lock || (teaser ? lockFor('registered') : P.previewGate ? null : pageLock);
     $('nav').classList.toggle('dark', !!P.dark); document.querySelector('.status').classList.toggle('dark', !!P.dark);
-    $('nav').innerHTML = `${S.stack.length > 1 ? '<button class="back" data-act="back" aria-label="返回">‹</button>' : ''}<span>${esc(cur().q.nav || P.title)}</span><button class="sync" data-act="sync" aria-label="刷新后台数据">↻</button><span class="capsule">••• | ◎</span>`;
+    $('nav').innerHTML = `${S.stack.length > 1 ? '<button class="back" data-act="back" aria-label="返回">‹</button>' : ''}${historyMenu(f.page)}<span>${esc(cur().q.nav || P.title)}</span><button class="sync" data-act="sync" aria-label="刷新后台数据">↻</button><span class="capsule">••• | ◎</span>`;
     const html = P.render.call(P, f.ps, f.q);
     const hasBar = P.actionBar && !pageLock;
     const body = $('body');
     const top = body.scrollTop;
     const sampleNotice = sampleMode ? '<div style="padding:8px 14px;background:#fff1db;color:#764614;font-size:13px">关联样例 · 非实时数据　<a href="?demo=1&amp;role=certified&amp;check=links&amp;' + demoQuery + '" style="color:#8a1538">重试云端</a></div>' : '';
-    body.innerHTML = sampleNotice + `<div class="${teaser ? 'library-peek' : lock ? 'blurred' : ''}">${html}</div>`;
+    const localNote = backDemo && catalogUnavailable && f.page === 'app-detail'
+      ? '<div class="mut" style="padding:6px 16px;background:#fff1db;color:#754719">云端未连接，当前为本地导航示例</div>' : '';
+    body.innerHTML = localNote + sampleNotice + `<div class="${teaser ? 'library-peek' : lock ? 'blurred' : ''}">${html}</div>`;
     body.scrollTop = scrollTop ? 0 : top;
+    // Keep long category and brand lists aligned with the selected breadcrumb.
+    for (const el of document.querySelectorAll('#body .subs .sub.on, #body .left .ind.on')) {
+      const parent = el.parentElement;
+      const rect = el.getBoundingClientRect(), box = parent.getBoundingClientRect();
+      if (rect.left < box.left || rect.right > box.right) parent.scrollLeft += rect.left - box.left;
+      if (rect.top < box.top || rect.bottom > box.bottom) parent.scrollTop += rect.top - box.top;
+    }
     // 微信原生 tabBar 只在四个标签页显示，二级页面靠左上角返回
     const isTab = !!P.tab;
     $('tabbar').hidden = !isTab;
@@ -1959,6 +2022,7 @@ const mediaFileIds = [
     switch (d.act) {
       case 'remove-sector': {const form=t.closest('form');const input=Array.from(form.elements).find(el=>el.name==='industrySelections'&&el.value===d.id);if(input)input.checked=false;form.querySelector('.market-summary').innerHTML=selectedHtml(new FormData(form).getAll('industrySelections'));return;}
       case 'back': return back();
+      case 'parent': return jumpTo(f.ps.parents?.[+d.i]);
       case 'video-sound': return toggleVideoSound(t.closest('.sound-card').querySelector('video'));
       case 'sync': {
   if (sampleMode) return toast('当前使用样例，请点「重试云端」');
@@ -2053,6 +2117,7 @@ const mediaFileIds = [
   });
 
   document.addEventListener('change', e => {
+    if (e.target.closest?.('.jump') && e.target.value !== '') return returnTo(Number(e.target.value));
     if(e.target.name==='industrySelections'){
       const form=e.target.form;form.querySelector('.market-summary').innerHTML=selectedHtml(new FormData(form).getAll('industrySelections'));return;
     }
@@ -2364,6 +2429,13 @@ const mediaFileIds = [
         })
         .sort((a, b) => a.sort - b.sort);
 
+      const priorProducts = new Map();
+      for (const frameItem of S.stack) {
+        if (frameItem.page === 'products') {
+          const {b,series} = PAGES.products.list(frameItem.ps);
+          priorProducts.set(frameItem,{id:b.id,name:b.name,series:series[frameItem.ps.cat]});
+        }
+      }
       // 只在云端查询成功后更新产品。
       // 不保留本地旧产品，确保后台删除能反映到网页。
       PRODUCTS.splice(0, PRODUCTS.length, ...normalized);
@@ -2389,11 +2461,11 @@ const mediaFileIds = [
 
       BRANDS.splice(0, BRANDS.length, ...newBrands);
 
-      // 重新初始化产品库筛选状态，避免旧品牌索引错位
+      // Preserve the selected brand and series across a background refresh.
       for (const frameItem of S.stack) {
         if (frameItem.page === 'products') {
-          frameItem.ps.brand = 0;
-          frameItem.ps.cat = 0;
+          const selected = priorProducts.get(frameItem);
+          Object.assign(frameItem.ps, productPosition(selected?.id,selected?.name,selected?.series));
         }
       }
 
@@ -2454,7 +2526,15 @@ const mediaFileIds = [
     const [apps, products] = await Promise.all([catalog, syncProductsFromCloudBase()]);
     const sampleLink = searchDemo ? '<br><a style="display:inline-block;padding:12px 0;color:#8a1538" href="?demo=1&amp;role=certified&amp;check=links&amp;sample=1&amp;' + demoQuery + '">' + (demoApplication ? '用样例查看排序' : '用样例测试搜索') + '（非实时数据）</a>' : '';
     updateSearchStatus(apps && products ? '' : '云端数据未完整加载，关联结果可能不全。请点右上角刷新。' + sampleLink);
-    if (apps && products) openDemoApplication();
+    if (backDemo && cur().pendingBackDemo) {
+      delete cur().pendingBackDemo;
+      const item = apps ? APPS.find(a => a.cloudId && (a.id === 'wearable_sealing_protection' || a.name === '智能穿戴设备密封与防护解决方案(test)')) :
+        APPS.find(a => !a.cloudId && a.ind.id === 'electronics' && a.sub.name === '智能手机');
+      if (item) {
+        cur().ps.kw = item.name;
+        go('app-detail',{id:item.id});
+      }
+    } else if (apps && products) openDemoApplication();
     return (checkingAudio || checkingAttachments) ? apps : apps && products;
   }
 
@@ -2480,7 +2560,12 @@ const mediaFileIds = [
     });
   }
   const initialQuery = demoApplication || CLIENT_PARAMS.get('q')?.trim().slice(0, 100);
-  if (attachmentDemo) {
+  if (backDemo) {
+    const searchFrame = frame('search');
+    searchFrame.ps.kw = '智能穿戴设备密封与防护解决方案(test)';
+    searchFrame.pendingBackDemo = true;
+    S.stack.push(searchFrame);
+  } else if (attachmentDemo) {
     S.stack.push(frame('attachment-check'));
   } else if (audioDemo) {
     S.stack.push(frame('audio-check'));

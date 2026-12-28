@@ -1,4 +1,4 @@
-<view class="breadcrumb">专属知识库 > 公司介绍 > {{a.title}}</view>
+<detail-path wx:if="{{!lock}}" kind="kb-article" record="{{a}}" />
 <view class="container {{lock ? 'blurred' : ''}}">
   <view class="card">
     <view class="ph cover">{{a.title}}</view>

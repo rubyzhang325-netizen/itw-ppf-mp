@@ -1,0 +1,6 @@
+.trail { display:flex; flex-wrap:wrap; align-items:center; padding:10rpx 24rpx; font-size:26rpx; line-height:1.5; color:#686268 }
+.link,.history { color:#8a1538; font-weight:500; padding:16rpx 8rpx }
+.history { margin-right:8rpx; padding:10rpx 14rpx; border-radius:12rpx; background:#f8edf0 }
+.pressed { background:#f8edf0 }
+.sep { padding:0 4rpx; color:#9b999c }
+.title { padding:6rpx 8rpx; word-break:break-all }
