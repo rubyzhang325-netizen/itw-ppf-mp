@@ -223,3 +223,16 @@ test('demo search: HA1460 opens 电子油泵, secondary codes and reverse links 
  await api.syncCatalog()
  assert.doesNotMatch(search('1460'),/电子油泵/)
 })
+
+test('sample is opt-in and clearly labelled, only offered on a failed demo sync',async()=>{
+ const {api,elements}=loadPreview('?demo=1&role=certified&check=links&q=1460')
+ await api.syncCatalog()
+ assert.match(elements.get('sresult').innerHTML,/用样例测试搜索/)
+ assert.doesNotMatch(elements.get('sresult').innerHTML,/电子油泵/)
+ const sample=loadPreview('?demo=1&role=certified&check=links&sample=1&q=1460')
+ assert.match(sample.elements.get('body').innerHTML,/非实时数据[\s\S]*HA1460[\s\S]*电子油泵/)
+ assert.match(sample.api.PAGES.search.results({kw:'epoxy'}),/电子油泵/)
+ assert.doesNotMatch(sample.api.PAGES.search.results({kw:'不相关型号'}),/电子油泵/)
+ sample.api.go('app-detail',{id:'pump'})
+ assert.match(sample.elements.get('body').innerHTML,/非实时数据[\s\S]*相关产品[\s\S]*HA1460/)
+})
