@@ -1,6 +1,8 @@
 const auth = require('./auth')
 
 const MODELS = {
+  industry: { name: 'industries' },
+  category: { name: 'application_categories' },
   app: { name: 'applications', access: 'accessLevel', targets: { targetApplication: 'app', targetProduct: 'product' } },
   product: { name: 'product', access: 'accessScope', targets: { targetApplication: 'app' } }
 }
@@ -116,6 +118,16 @@ async function listRecords(type, select) {
   }
 }
 
+async function libraryCatalog() {
+  if (!models()) return null
+  const fields = { _id: true, code: true, name: true, sort: true, visible: true }
+  const [industries, categories] = await Promise.all([
+    listRecords('industry', fields),
+    listRecords('category', { ...fields, description: true, industry: { _id: true } })
+  ])
+  return { industries, categories: categories.map(c => ({ ...c, industryId: relationId(c, 'industry') })) }
+}
+
 async function sources(type) {
   const rows = await listRecords(type, fields(type, true))
   return rows.filter(row => Object.entries(MODELS[type].targets).some(([field, targetType]) => {
@@ -181,4 +193,4 @@ async function showSources(page, type) {
   }
 }
 
-module.exports = { relationId, route, showDetail, showSources, searchCatalog }
+module.exports = { relationId, route, showDetail, showSources, searchCatalog, libraryCatalog }

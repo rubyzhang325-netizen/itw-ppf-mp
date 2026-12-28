@@ -277,3 +277,64 @@ test('a direct demo opens only the matching CloudBase application after both que
  assert.match(elements.get('body').innerHTML,/相关产品[\s\S]*Product-C[\s\S]*Product-A[\s\S]*Product-B/)
  assert.doesNotMatch(elements.get('body').innerHTML,/HA1460/)
 })
+
+test('apps entry selects the first category, retains detail context and resets on fresh entry',async()=>{
+ const {api,elements,events}=loadPreview('?demo=1&role=certified&tab=apps')
+ const html=()=>elements.get('body').innerHTML
+ const click=dataset=>events.click[0]({target:{closest:()=>({dataset})}})
+ assert.match(html(),/交通 · 汽车电子/)
+ assert.equal(api.INDUSTRIES[0].subs[0].name,'乘用车')
+ await click({act:'ind',i:'1'})
+ await click({act:'sub',i:'1'})
+ assert.match(html(),/电子 · 智能穿戴/)
+ api.go('app-detail',{id:api.APPS[0].id})
+ await click({act:'back'})
+ assert.match(html(),/电子 · 智能穿戴/)
+ await click({tab:'index'})
+ await click({act:'module',k:'apps'})
+ assert.match(html(),/交通 · 汽车电子/)
+ await click({act:'ind',i:'1'})
+ await click({tab:'apps'})
+ assert.match(html(),/交通 · 汽车电子/)
+ api.go('apps',{ind:1})
+ assert.match(html(),/电子 · 笔记本电脑/)
+})
+
+test('apps navigation follows both cloud sort fields and visibility without moving a manual choice',async()=>{
+ const {api,context,elements,events}=loadPreview('?demo=1&role=certified&tab=apps')
+ const model=records=>({list:async()=>({data:{records}})})
+ const industries=[{_id:'r',code:'transportation',name:'交通',sort:20},{_id:'e',code:'electronics',name:'电子',sort:10},{_id:'h',code:'marine',name:'隐藏行业',sort:1,visible:false}]
+ const categories=[
+  {_id:'w',industry:'e',name:'智能穿戴',sort:20},
+  {_id:'s',industry:{_id:'e'},name:'智能手机',sort:10},
+  {_id:'n',industry:'e',name:'隐藏分类',sort:1,visible:false},
+  {_id:'p',industry:'r',name:'乘用车',sort:30},
+  {_id:'a',industry:'r',name:'汽车电子',sort:10}]
+ context.cloudbase={init:()=>({models:{
+  industries:model(industries),application_categories:model(categories),
+  applications:model([{_id:'x',name:'手机应用',code:'phone',applicationCategory:'s'}]),
+  application_articles:model([]),application_videos:model([]),application_documents:model([]),application_ach:model([])
+ }})}
+ const html=()=>elements.get('body').innerHTML
+ assert.equal(await api.syncIndustriesFromCloudBase(),true)
+ assert.match(html(),/电子 · 智能手机/)
+ assert.match(html(),/手机应用/)
+ assert.doesNotMatch(html(),/隐藏行业|隐藏分类/)
+ api.go('apps',{ind:0})
+ assert.match(html(),/交通 · 汽车电子/)
+ api.go('apps')
+ industries[0].sort=1
+ categories[0].sort=5
+ const pending=api.syncIndustriesFromCloudBase()
+ await events.click[0]({target:{closest:()=>({dataset:{act:'sub',i:'1'}})}})
+ await pending
+ assert.match(html(),/电子 · 智能穿戴/)
+ api.go('apps')
+ assert.match(html(),/交通 · 汽车电子/)
+ categories.length=0
+ await api.syncIndustriesFromCloudBase()
+ assert.match(html(),/暂无可显示的分类/)
+ industries.length=0
+ await api.syncIndustriesFromCloudBase()
+ assert.match(html(),/暂无可显示的行业/)
+})

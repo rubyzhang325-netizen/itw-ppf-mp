@@ -650,7 +650,51 @@ function gate(user,access='certified') {
  if(user.certStatus==='pending')return {title:'认证申请审核中',text:'审核期间可继续浏览公开概览，通过后即可查看完整方案和资料。',button:'查看认证状态',page:'member'}
  return {title:'认证后查看完整应用方案',text:'你已注册会员。完成身份认证后，可查看此应用的详细方案、视频和文档。',button:'申请身份认证',role:'certified'}
 }
-module.exports={summary,gate}
+
+// 仅应用库使用这个视图。知识库、咨询表单和本地应用仍按原有 ID 关联。
+const industryIds = {
+  transportation: 'traffic', electronics: 'electronics', automotive: 'auto',
+  heavy_industry: 'heavy', fluids: 'fluid', wind_energy: 'wind', marine: 'marine'
+}
+function libraryOrder(local, catalog) {
+  if (!catalog) {
+    const defaults = {
+      traffic: ['汽车电子', '新能源动力电池', '乘用车'],
+      electronics: ['笔记本电脑/台式机', '智能穿戴', '智能手机']
+    }
+    return local.map(ind => {
+      const names = defaults[ind.id] || []
+      const rank = sub => names.includes(sub.name) ? names.indexOf(sub.name) : names.length
+      return { ...ind, subs: ind.subs.slice().sort((a,b) => rank(a) - rank(b)) }
+    })
+  }
+  const ordered = rows => rows.filter(r => r.visible !== false)
+    .sort((a,b) => (Number(a.sort) || 0) - (Number(b.sort) || 0))
+  const categories = ordered(catalog.categories)
+  return ordered(catalog.industries).map(row => {
+    const id = industryIds[row.code] || row.code || row._id
+    const original = local.find(i => i.id === id || i._cloudId === row._id)
+    const subs = categories.filter(c => c.industryId ? c.industryId === row._id :
+      (c.code || '').startsWith(id + '_') || original?.subs.some(s => s._cloudId === c._id))
+      .map(c => {
+        // 网页中的应用按分类对象引用筛选，小程序本地应用按原始分类 ID 筛选。
+        const existing = original?.subs.find(s => s._cloudId === c._id) ||
+          original?.subs.find(s => s.id === c.code || s.name === c.name)
+        return existing || { id: c.code || c._id, name: c.name, desc: c.description || '' }
+      })
+    return { id, name: row.name || original?.name || id, subs }
+  })
+}
+
+// 用户在加载期间已手动选择时，继续显示同一分类。普通入口始终取排序后的第一项。
+function position(industries, industryId, category) {
+  const ind = Math.max(0, industries.findIndex(i => i.id === industryId))
+  const subs = industries[ind]?.subs || []
+  const sub = category && industries[ind]?.id === industryId ?
+    Math.max(0, subs.findIndex(s => s.id === category.id || s.name === category.name)) : 0
+  return { ind, sub }
+}
+module.exports={summary,gate,industryIds,libraryOrder,position}
 
 window.ITW_FRONTEND["app-preview"] = module.exports; }
 </script>
@@ -692,15 +736,9 @@ window.ITW_FRONTEND["app-preview"] = module.exports; }
     return payload || {};
   }
 
-  const CLOUD_INDUSTRY_IDS = {
-    transportation: 'traffic',
-    electronics: 'electronics',
-    automotive: 'auto',
-    heavy_industry: 'heavy',
-    fluids: 'fluid',
-    wind_energy: 'wind',
-    marine: 'marine'
-  };
+  const CLOUD_INDUSTRY_IDS = appPreview.industryIds;
+  let appIndustries = appPreview.libraryOrder(INDUSTRIES);
+  let catalogUnavailable = false;
 
   function relationId(record, field) {
     const raw = record[field];
@@ -733,7 +771,7 @@ const [
   homeFunctionResult
 ] = await Promise.all([
   listAll(cloudApp.models.industries),
-  listAll(cloudApp.models.application_categories),
+  listAll(cloudApp.models.application_categories, { $master: true, industry: { _id: true } }),
   listAll(cloudApp.models.applications, {
     $master: true,
     applicationCategory: { _id: true },
@@ -1025,6 +1063,12 @@ const mediaFileIds = [
           counters[industry.id] = index + 1;
         });
 
+      appIndustries = appPreview.libraryOrder(INDUSTRIES, {
+        industries: industryRecords,
+        categories: categoryRecords.map(c => ({ ...c, industryId: relationId(c, 'industry') }))
+      });
+      catalogUnavailable = false;
+
       // 第三层：真实应用
       if (Array.isArray(applicationResult.data?.records)) {
         APPS.splice(0, APPS.length);
@@ -1128,6 +1172,8 @@ const mediaFileIds = [
       );
       return true;
     } catch (error) {
+      catalogUnavailable = true;
+      if (appsDemo && cur().page === 'apps') render();
       console.error(
         'CloudBase catalog synchronization failed:',
         error
@@ -1208,6 +1254,7 @@ const mediaFileIds = [
     new URLSearchParams(window.location.search);
 
   let searchStatus = '';
+  const appsDemo = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('tab') === 'apps';
   const searchDemo = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'links';
   const sampleMode = searchDemo && CLIENT_PARAMS.get('sample') === '1';
   const demoApplication = searchDemo && CLIENT_PARAMS.get('app')?.trim().slice(0, 100);
@@ -1280,9 +1327,9 @@ const mediaFileIds = [
   const floatBar = (bottom) => `<div class="float" style="bottom:${bottom}px"><button class="fb" data-go="search"><span>⌕</span><span>搜索</span></button><button class="fb" data-go="favorites"><span>☆</span><span>收藏</span></button></div>`;
   const actionBar = (fav, consult) => `<div class="abar"><button class="act ${hasFav(fav.type, fav.id) ? 'on' : ''}" data-act="fav"><span>${hasFav(fav.type, fav.id) ? '★' : '☆'}</span><span>收藏</span></button><button class="act" data-act="share"><span>⇪</span><span>转发</span></button>${consult ? `<button class="cbtn" data-go="${consult}">需求咨询</button>` : ''}</div>`;
 
-  function industryNav(st, content) {
-    const ind = INDUSTRIES[st.ind];
-    return `<div class="inav-body"><div class="left">${INDUSTRIES.map((x, i) => `<div class="ind ${i === st.ind ? 'on' : ''}" data-act="ind" data-i="${i}">${x.name}</div>`).join('')}</div><div class="bright"><div class="inav-top"><div class="subs">${ind.subs.map((s, i) => `<div class="sub ${i === st.sub ? 'on' : ''}" data-act="sub" data-i="${i}">${esc(s.name)}</div>`).join('')}</div></div><div class="main">${content}</div></div></div>`;
+  function industryNav(st, content, industries = INDUSTRIES) {
+    const ind = industries[st.ind];
+    return `<div class="inav-body"><div class="left">${industries.map((x, i) => `<div class="ind ${i === st.ind ? 'on' : ''}" data-act="ind" data-i="${i}">${esc(x.name)}</div>`).join('')}</div><div class="bright"><div class="inav-top"><div class="subs">${ind.subs.map((s, i) => `<div class="sub ${i === st.sub ? 'on' : ''}" data-act="sub" data-i="${i}">${esc(s.name)}</div>`).join('')}</div></div><div class="main">${content}</div></div></div>`;
   }
 
   const PAGES = {
@@ -1298,12 +1345,17 @@ const mediaFileIds = [
       } },
 
     apps: { title: '应用库', ppt: '5', access: 'public', tab: true, vis: () => ['all', '游客可浏览应用概览'],
-      init: q => q.ind != null ? { ind: +q.ind, sub: 0 } : { ind: 1, sub: 2 },
+      init: q => ({ ind: 0, sub: 0, industryId: q.ind != null ? INDUSTRIES[+q.ind]?.id : undefined }),
       render(st) {
-        const sub = INDUSTRIES[st.ind].subs[st.sub];
+        if (!appIndustries.length) return '<div class="pad mut">暂无可显示的行业</div>';
+        Object.assign(st, appPreview.position(appIndustries, st.industryId, st.category));
+        const industry = appIndustries[st.ind];
+        const sub = industry.subs[st.sub];
+        if (!sub) return industryNav(st, '<div class="pad mut">暂无可显示的分类</div>', appIndustries);
+        const notice = appsDemo && catalogUnavailable ? '<div class="mut">云端同步未完成，当前为本地预览</div>' : '';
         const apps = APPS.filter(a => a.sub === sub);
-        return industryNav(st, `<div class="card cp"><div style="font-weight:600;margin-bottom:6px">${INDUSTRIES[st.ind].name} · ${esc(sub.name)}</div><div class="mut" style="line-height:1.7">${esc(sub.desc)}</div></div>
-          <div class="g2">${apps.map(a => `<div class="tile" data-go="app-detail" data-q='{"id":"${a.id}"}'><div class="ph">${a.mainImageUrl ? `<img class="media-img" src="${esc(a.mainImageUrl)}" alt="${esc(a.name)}" loading="lazy">` : '应用图示'}</div><div class="tt">${esc(a.name)}</div><div class="ts">${esc(appPreview.summary(a,a.sub.name))}</div><div class="ts">${can(a.access) ? '查看详情' : '查看概览 · 完整方案需认证'}</div></div>`).join('')}</div>`);
+        return industryNav(st, `<div class="card cp"><div style="font-weight:600;margin-bottom:6px">${esc(industry.name)} · ${esc(sub.name)}</div><div class="mut" style="line-height:1.7">${esc(sub.desc)}</div>${notice}</div>
+          <div class="g2">${apps.map(a => `<div class="tile" data-go="app-detail" data-q='{"id":"${a.id}"}'><div class="ph">${a.mainImageUrl ? `<img class="media-img" src="${esc(a.mainImageUrl)}" alt="${esc(a.name)}" loading="lazy">` : '应用图示'}</div><div class="tt">${esc(a.name)}</div><div class="ts">${esc(appPreview.summary(a,a.sub.name))}</div><div class="ts">${can(a.access) ? '查看详情' : '查看概览 · 完整方案需认证'}</div></div>`).join('')}</div>`, appIndustries);
       } },
 
     'app-detail': { title: '应用库', ppt: '5–6', vis: () => can('certified') ? ['ok', '完整应用详情'] : ['all', '公开摘要预览'],
@@ -1814,8 +1866,18 @@ const mediaFileIds = [
       case 'lockclose': S.lock = null; return render();
       case 'lockgo': { const l = S.curLock; S.lock = null; if (l.go[0] === 'member') { S.stack = [frame('member')]; return render(true); } return go(l.go[0], l.go[1]); }
       case 'modalok': { S.overlay = null; const a = S.modalAfter; S.modalAfter = null; if (a) a(); else render(); return; }
-      case 'ind': f.ps.ind = +d.i; f.ps.sub = 0; return render();
-      case 'sub': f.ps.sub = +d.i; return render();
+      case 'ind':
+        f.ps.ind = +d.i; f.ps.sub = 0;
+        if (f.page === 'apps') { f.ps.industryId = appIndustries[f.ps.ind].id; f.ps.category = null; }
+        return render();
+      case 'sub':
+        f.ps.sub = +d.i;
+        if (f.page === 'apps') {
+          const industry = appIndustries[f.ps.ind];
+          f.ps.industryId = industry.id;
+          f.ps.category = industry.subs[f.ps.sub];
+        }
+        return render();
       case 'brand': f.ps.brand = +d.i; f.ps.cat = 0; f.ps.open = false; return render();
       case 'bintro': f.ps.open = !f.ps.open; return render();
       case 'cat': f.ps.cat = +d.i; return render();
@@ -2248,7 +2310,7 @@ const mediaFileIds = [
     return apps && products;
   }
 
-  S.stack = [frame('index')];
+  S.stack = [frame(appsDemo ? 'apps' : 'index')];
   // 仅在验收链接中手动选择样例后使用。与线上记录隔离，沿用同一个搜索引擎和详情页。
   if (sampleMode) {
     const ind = INDUSTRIES.find(i => i.id === 'traffic');

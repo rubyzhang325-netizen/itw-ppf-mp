@@ -86,3 +86,32 @@ test('article visibility is consistent across legacy rows, resource rows and sea
  assert.equal(media.articles(app,can)[0].url,'https://test/article')
  assert.equal(engine.search({APPS:[{id:'b',name:'应用',publicSummary:'公开关键词'}]},'公开关键词')[1].count,1)
 })
+
+test('native apps tab defaults to first, keeps detail selection and ignores stale catalog results',async t=>{
+ const p=page('apps',{role:'certified'})
+ p.onLoad()
+ assert.equal(p.data.sub.name,'汽车电子')
+ assert(p.data.apps.length>0)
+ const catalog={industries:[{_id:'r',code:'transportation',name:'交通',sort:20},{_id:'e',code:'electronics',name:'电子',sort:10}],
+  categories:[{_id:'a',industryId:'r',name:'汽车电子',sort:10},{_id:'w',industryId:'e',name:'智能穿戴',sort:20},{_id:'s',industryId:'e',name:'智能手机',sort:10}]}
+ const links=require('../utils/catalog-links')
+ const loader=t.mock.method(links,'libraryCatalog',async()=>catalog)
+ await p.onShow()
+ assert.equal(p.data.sub.name,'智能手机')
+ p.onNav({detail:{indIndex:0,subIndex:1}})
+ global.wx.navigateTo=()=>{}
+ p.toDetail({currentTarget:{dataset:{id:'sample'}}})
+ p.onHide()
+ await p.onShow()
+ assert.equal(p.data.sub.name,'智能穿戴')
+ p.onHide()
+ await p.onShow()
+ assert.equal(p.data.sub.name,'智能手机')
+ let finish
+ loader.mock.mockImplementation(()=>new Promise(resolve=>{finish=resolve}))
+ const pending=p.onShow()
+ p.onHide()
+ finish({industries:[],categories:[]})
+ await pending
+ assert.equal(p.data.sub.name,'智能手机')
+})

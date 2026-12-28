@@ -4,28 +4,61 @@ const catalogLinks = require('../../utils/catalog-links')
 const preview = require('../../utils/app-preview')
 
 Page({
-  data: { industries: mock.INDUSTRIES, indIndex: 1, subIndex: 2, sub: null, apps: [], lock: null, certified: false },
+  data: { industries: preview.libraryOrder(mock.INDUSTRIES), indIndex: 0, subIndex: 0, sub: null, apps: [], lock: null, certified: false },
 
-  onLoad() { this.refresh() },
-
-  onShow() {
-    // 游客在入口预览上半屏公开内容，下方渐变提示注册。
-    this.setData({ lock: auth.lockFor('registered'), certified: auth.can('certified') })
-    return catalogLinks.showSources(this, 'app')
-  },
-
-  onNav(e) {
-    this.setData(e.detail)
+  onLoad(q = {}) {
+    this.industryId = q.ind != null ? mock.INDUSTRIES[+q.ind]?.id : null
     this.refresh()
   },
 
-  refresh() {
-    const sub = this.data.industries[this.data.indIndex].subs[this.data.subIndex]
-    this.setData({ sub, apps: mock.APPS.filter(a => a.subId === sub.id).map(a => ({id:a.id,name:a.name,cover:a.publicCoverUrl||a.mainImageUrl||'',summary:preview.summary(a,sub.name)})) })
+  onShow() {
+    // 切换标签会复用页面。只有从详情返回时保留原来的选择。
+    if (this.shown && !this.returning) this.resetSelection()
+    this.shown = true
+    this.returning = false
+    this.setData({ lock: auth.lockFor('registered'), certified: auth.can('certified') })
+    return Promise.all([catalogLinks.showSources(this, 'app'), this.loadNavigation()])
   },
 
-  onHide() { this.catalogRequest = null },
-  onUnload() { this.catalogRequest = null },
-  toDetail(e) { wx.navigateTo({ url: '/pages/app-detail/app-detail?id=' + e.currentTarget.dataset.id }) }
-})
+  async loadNavigation() {
+    const request = this.navigationRequest = {}
+    try {
+      const catalog = await catalogLinks.libraryCatalog()
+      if (catalog && this.navigationRequest === request) {
+        this.refresh(preview.libraryOrder(mock.INDUSTRIES, catalog))
+      }
+    } catch (_) {
+      // 同步失败时沿用已有导航。
+    }
+  },
 
+  resetSelection() {
+    this.industryId = this.category = null
+    this.refresh()
+  },
+
+  onTabItemTap() { this.resetSelection() },
+
+  onNav(e) {
+    const industry = this.data.industries[e.detail.indIndex]
+    this.industryId = industry.id
+    this.category = industry.subs[e.detail.subIndex]
+    this.refresh()
+  },
+
+  refresh(industries = this.data.industries) {
+    const { ind, sub: index } = preview.position(industries, this.industryId, this.category)
+    const sub = industries[ind]?.subs[index] || null
+    const apps = sub ? mock.APPS.filter(a => a.subId === sub.id).map(a => ({
+      id: a.id, name: a.name, cover: a.publicCoverUrl || a.mainImageUrl || '', summary: preview.summary(a, sub.name)
+    })) : []
+    this.setData({ industries, indIndex: ind, subIndex: index, sub, apps })
+  },
+
+  onHide() { this.catalogRequest = this.navigationRequest = null },
+  onUnload() { this.catalogRequest = this.navigationRequest = null },
+  toDetail(e) {
+    this.returning = true
+    wx.navigateTo({ url: '/pages/app-detail/app-detail?id=' + e.currentTarget.dataset.id, fail: () => { this.returning = false } })
+  }
+})
