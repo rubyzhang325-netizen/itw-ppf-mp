@@ -1210,6 +1210,8 @@ const mediaFileIds = [
   let searchStatus = '';
   const searchDemo = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'links';
   const sampleMode = searchDemo && CLIENT_PARAMS.get('sample') === '1';
+  const demoApplication = searchDemo && CLIENT_PARAMS.get('app')?.trim().slice(0, 100);
+  const demoQuery = demoApplication ? 'app=' + encodeURIComponent(demoApplication) : 'q=1460';
   const CLIENT_ROLE =
     CLIENT_PARAMS.get('role');
 
@@ -1266,6 +1268,13 @@ const mediaFileIds = [
       app.targetProduct === product.cloudId ||
       app.relatedProductCodes?.includes(product.id)
     ));
+  }
+  // 只调整本应用的展示顺序，其他产品继续按产品库的顺序排列。
+  function applicationProducts(app) {
+    const related = PRODUCTS.filter(product => isApplicationProduct(app, product));
+    const index = related.findIndex(product => product.cloudId === app.targetProduct);
+    if (index > 0) related.unshift(related.splice(index, 1)[0]);
+    return related;
   }
   const TABS = [['index', '首页', '⌂'], ['apps', '应用库', '▦'], ['products', '产品库', '◫'], ['member', '会员中心', '☺']];
   const floatBar = (bottom) => `<div class="float" style="bottom:${bottom}px"><button class="fb" data-go="search"><span>⌕</span><span>搜索</span></button><button class="fb" data-go="favorites"><span>☆</span><span>收藏</span></button></div>`;
@@ -1374,7 +1383,7 @@ const mediaFileIds = [
           <div class="card cp"><div style="font-size:18px;font-weight:600;margin-bottom:8px">${a.name}</div><div style="color:#555;line-height:1.7;font-size:13px">${esc(a.desc)}</div></div>
           <div class="card ph app-main-media${a.mainImageUrl ? ' has-image' : ''}">${a.mainImageUrl ? `<img class="media-img" src="${esc(a.mainImageUrl)}" alt="${esc(a.name)}">` : '应用图示'}</div>
           ${relatedCloudRecord(APPS, a.targetApplication === a.cloudId ? null : a.targetApplication, 'app-detail', '相关应用')}
-          ${relatedCloudRecords(PRODUCTS.filter(product => isApplicationProduct(a, product)), 'product-detail', '相关产品')}
+          ${relatedCloudRecords(applicationProducts(a), 'product-detail', '相关产品')}
           ${attachmentImagesHtml}
           ${attachmentVideosHtml}
           ${attachmentFilesHtml}
@@ -1718,7 +1727,7 @@ const mediaFileIds = [
     const hasBar = P.actionBar && !pageLock;
     const body = $('body');
     const top = body.scrollTop;
-    const sampleNotice = sampleMode ? '<div style="padding:8px 14px;background:#fff1db;color:#764614;font-size:13px">搜索样例 · 非实时数据　<a href="?demo=1&amp;role=certified&amp;check=links&amp;q=1460" style="color:#8a1538">重试云端</a></div>' : '';
+    const sampleNotice = sampleMode ? '<div style="padding:8px 14px;background:#fff1db;color:#764614;font-size:13px">关联样例 · 非实时数据　<a href="?demo=1&amp;role=certified&amp;check=links&amp;' + demoQuery + '" style="color:#8a1538">重试云端</a></div>' : '';
     body.innerHTML = sampleNotice + `<div class="${teaser ? 'library-peek' : lock ? 'blurred' : ''}">${html}</div>`;
     body.scrollTop = scrollTop ? 0 : top;
     // 微信原生 tabBar 只在四个标签页显示，二级页面靠左上角返回
@@ -2222,12 +2231,20 @@ const mediaFileIds = [
     searchStatus = message;
     if (cur().page === 'search') $('sresult').innerHTML = PAGES.search.results(cur().ps);
   }
+  function openDemoApplication() {
+    const current = cur();
+    if (!current.pendingApp || current.ps.kw !== current.pendingApp) return;
+    const matches = APPS.filter(a => a.cloudId && a.name === current.pendingApp);
+    delete current.pendingApp;
+    if (matches.length === 1) go('app-detail', { id: matches[0].id });
+  }
   async function syncCatalog() {
     if (sampleMode) return false;
     updateSearchStatus('正在读取产品和应用…');
     const [apps, products] = await Promise.all([syncIndustriesFromCloudBase(), syncProductsFromCloudBase()]);
-    const sampleLink = searchDemo ? '<br><a style="display:inline-block;padding:12px 0;color:#8a1538" href="?demo=1&amp;role=certified&amp;check=links&amp;sample=1&amp;q=1460">用样例测试搜索（非实时数据）</a>' : '';
+    const sampleLink = searchDemo ? '<br><a style="display:inline-block;padding:12px 0;color:#8a1538" href="?demo=1&amp;role=certified&amp;check=links&amp;sample=1&amp;' + demoQuery + '">' + (demoApplication ? '用样例查看排序' : '用样例测试搜索') + '（非实时数据）</a>' : '';
     updateSearchStatus(apps && products ? '' : '云端数据未完整加载，关联结果可能不全。请点右上角刷新。' + sampleLink);
+    if (apps && products) openDemoApplication();
     return apps && products;
   }
 
@@ -2238,6 +2255,8 @@ const mediaFileIds = [
     const sub = ind.subs.find(s => s.name === '汽车电子');
     const samples = [
       ['epoxy','5-Minute Epoxy','devcon','环氧结构胶'],
+      ['uh','Tru-Bond UH7000','devcon',''],
+      ['ao','AO420','plexus',''],
       ['ha','HA1460','plexus','多元弹性灌封胶']
     ];
     PRODUCTS.splice(0, PRODUCTS.length, ...samples.map(([id,name,brand,series]) => ({
@@ -2246,17 +2265,19 @@ const mediaFileIds = [
     })));
     APPS.splice(0, APPS.length, {
       id:'pump', cloudId:'pump', name:'电子油泵', ind, sub, targetProduct:'ha',
-      relatedProductCodes:['epoxy'], access:'certified', resources:[], articles:[],
-      desc:'汽车电子 · 产品关联搜索示例'
+      relatedProductCodes:['epoxy','uh','ao'], access:'certified', resources:[], articles:[],
+      desc:'汽车电子 · 产品关联示例'
     });
   }
-  const initialQuery = CLIENT_PARAMS.get('q')?.trim().slice(0, 100);
+  const initialQuery = demoApplication || CLIENT_PARAMS.get('q')?.trim().slice(0, 100);
   if (initialQuery) {
     const searchFrame = frame('search');
     searchFrame.ps.kw = initialQuery;
+    if (demoApplication) searchFrame.pendingApp = demoApplication;
     S.stack.push(searchFrame);
   }
   render(true);
+  if (sampleMode) openDemoApplication();
   syncCatalog();
 })();
 </script>

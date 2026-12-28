@@ -35,6 +35,7 @@ function fields(type, includeTargets) {
   const config = MODELS[type]
   const select = { _id: true, name: true, visible: true, [config.access]: true }
   if (includeTargets) {
+    if (type === 'app') select.relatedProductCodes = true
     Object.keys(config.targets).forEach(field => { select[field] = { _id: true } })
   }
   return select
@@ -59,6 +60,22 @@ async function getRow(type, id, includeTargets) {
   return data
 }
 
+function relatedCodes(row) {
+  return String(row.relatedProductCodes || '').split(/[\r\n,，;；]+/).map(s => s.trim()).filter(Boolean)
+}
+
+async function secondaryProducts(row) {
+  const codes = new Set(relatedCodes(row))
+  if (!codes.size) return []
+  const primary = relationId(row, 'targetProduct')
+  const products = await listRecords('product', { ...fields('product', false), code: true, sort: true })
+  return products.filter(p => p._id !== primary && codes.has(p.code))
+    .sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0))
+    .map(p => entry('product', p))
+    .filter(item => item && auth.can(item.access))
+    .map(item => ({ ...item, label: '产品' }))
+}
+
 async function detail(type, id) {
   const row = await getRow(type, id, true)
   const item = entry(type, row)
@@ -71,8 +88,10 @@ async function detail(type, id) {
     if (!target || !auth.can(target.access)) return null
     return { ...target, label: targetType === 'app' ? '应用' : '产品' }
   })
+  // allSettled 保持输入顺序，主产品始终在按编码补充的产品之前。
+  if (type === 'app') destinations.push(secondaryProducts(row))
   item.links = (await Promise.allSettled(destinations)).flatMap(result =>
-    result.status === 'fulfilled' && result.value ? [result.value] : []
+    result.status === 'fulfilled' && result.value ? result.value : []
   )
   return item
 }
@@ -125,7 +144,7 @@ async function searchCatalog() {
     })),
     APPS: visible('app', apps, row => ({
       targetProduct: relationId(row, 'targetProduct'),
-      relatedProductCodes: String(row.relatedProductCodes || '').split(/[\r\n,，;；]+/).map(s => s.trim()).filter(Boolean)
+      relatedProductCodes: relatedCodes(row)
     }))
   }
 }

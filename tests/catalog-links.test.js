@@ -40,6 +40,23 @@ test('CloudBase catalog navigation uses configured IDs and respects visibility',
     '/pages/app-detail/app-detail?cloud=1&id=b',
     '/pages/product-detail/product-detail?cloud=1&id=p'
   ])
+  // The primary is last in the catalog and repeated among extra product codes.
+  products.p.code = 'MAIN'
+  products.p.sort = 100
+  products.hidden.code = 'HIDDEN'
+  products.second = { _id:'second', name:'其他产品', code:'S', sort:2, accessScope:'member' }
+  products.first = { _id:'first', name:'附加产品', code:'F', sort:1, accessScope:'member' }
+  products.private = { _id:'private', name:'内部产品', code:'PRIVATE', accessScope:'staff' }
+  apps.a.relatedProductCodes = 'S; MAIN； F，S;PRIVATE;HIDDEN'
+  const productIds = () => page.data.cloudItem.links.filter(i=>i.label==='产品').map(i=>i.id)
+  await links.showDetail(page, 'app', 'a')
+  assert.deepEqual(productIds(), ['p','first','second'])
+  apps.a.targetProduct = 'second'
+  await links.showDetail(page, 'app', 'a')
+  assert.deepEqual(productIds(), ['second','first','p'])
+  apps.a.targetProduct = null
+  await links.showDetail(page, 'app', 'a')
+  assert.deepEqual(productIds(), ['first','second','p'])
   await links.showDetail(page, 'product', 'p')
   assert.deepEqual(page.data.cloudItem.links.map(item => item.id), ['a'])
   await links.showDetail(page, 'app', 'b')

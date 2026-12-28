@@ -236,3 +236,44 @@ test('sample is opt-in and clearly labelled, only offered on a failed demo sync'
  sample.api.go('app-detail',{id:'pump'})
  assert.match(sample.elements.get('body').innerHTML,/非实时数据[\s\S]*相关产品[\s\S]*HA1460/)
 })
+
+test('primary product leads only its application, with stable ordering and access checks',()=>{
+ const {api,elements}=loadPreview('?demo=1&role=certified&check=links&app=电子油泵&sample=1')
+ const app=api.APPS[0]
+ const names=html=>[...html.matchAll(/data-go="product-detail"[^>]*>([^<]+)<\/button>/g)].map(m=>m[1])
+ const render=()=>names(api.PAGES['app-detail'].render({},{id:app.id}))
+ const before=Array.from(api.PRODUCTS,p=>p.name)
+ assert.equal(api.S.stack.at(-1).page,'app-detail')
+ assert.deepEqual(names(elements.get('body').innerHTML),['HA1460','5-Minute Epoxy','Tru-Bond UH7000','AO420'])
+ app.relatedProductCodes.push('ha','ha')
+ assert.deepEqual(render(),['HA1460',...before.slice(0,3)])
+ app.targetProduct='ao'
+ assert.deepEqual(render(),['AO420','5-Minute Epoxy','Tru-Bond UH7000','HA1460'])
+ api.PRODUCTS[2].access='staff'
+ assert.deepEqual(render(),['5-Minute Epoxy','Tru-Bond UH7000','HA1460'])
+ api.PRODUCTS[2].access='registered'
+ app.targetProduct=null
+ assert.deepEqual(render(),before)
+ assert.deepEqual(Array.from(api.PRODUCTS,p=>p.name),before)
+})
+
+test('a direct demo opens only the matching CloudBase application after both queries succeed',async()=>{
+ const {api,context,elements}=loadPreview('?demo=1&role=certified&check=links&app=电子油泵')
+ const list=records=>({list:async()=>({data:{records}})})
+ const pump={_id:'app',code:'pump',name:'电子油泵',applicationCategory:'cat',targetProduct:{_id:'main'},relatedProductCodes:'A;B;C'}
+ const products=['A','B','C'].map(code=>({_id:'id-'+code,name:'Product-'+code,code,sort:1}))
+ products.push({_id:'main',name:'HA1460',code:'M',sort:999})
+ context.cloudbase={init:()=>({models:{
+  industries:list([{_id:'road',code:'transportation',name:'交通'}]),
+  application_categories:list([{_id:'cat',industry:'road',name:'汽车电子'}]),
+  applications:list([{...pump,_id:'wrong',name:'其他应用',code:'other'},pump]),product:list(products),
+  application_articles:list([]),application_videos:list([]),application_documents:list([]),application_ach:list([])
+ },callFunction:async()=>({result:{ok:true,modules:[]}})})}
+ await api.syncCatalog()
+ assert.equal(api.S.stack.at(-1).q.id,'pump')
+ assert.match(elements.get('body').innerHTML,/相关产品[\s\S]*HA1460[\s\S]*Product-A[\s\S]*Product-B[\s\S]*Product-C/)
+ pump.targetProduct={_id:'id-C'}
+ await api.syncCatalog()
+ assert.match(elements.get('body').innerHTML,/相关产品[\s\S]*Product-C[\s\S]*Product-A[\s\S]*Product-B/)
+ assert.doesNotMatch(elements.get('body').innerHTML,/HA1460/)
+})
