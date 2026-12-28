@@ -58,3 +58,23 @@ test('relation IDs are normalized without substituting another catalog item', ()
   assert.equal(links.relationId({}, 'targetApplication'), '')
   assert.match(links.route('product', 'a&b'), /id=a%26b$/)
 })
+
+test('native search refreshes after loading cloud relations and opens cloud details',async t=>{
+ const user={role:'certified'}
+ let page, url
+ global.Page=p=>{page=p}
+ global.wx={getStorageSync:()=>user,navigateTo:r=>{url=r.url}}
+ t.mock.method(links,'searchCatalog',async()=>({
+  PRODUCTS:[{name:'HA1460',id:'p',cloudId:'p',access:'registered',recordCode:'ITW-P-0001'}],
+  APPS:[{name:'电子油泵',id:'pump',cloudId:'pump',targetProduct:'p',access:'certified',relatedProductCodes:['ITW-P-0001']}]
+ }))
+ require('../pages/search/search')
+ page.setData=data=>Object.assign(page.data,data)
+ const ready=page.onShow()
+ page.search('1460')
+ await ready
+ const matched=page.data.groups[1].list.filter(r=>r.title==='电子油泵')
+ assert.equal(matched.length,1)
+ page.open({currentTarget:{dataset:{i:1,j:page.data.groups[1].list.indexOf(matched[0])}}})
+ assert.equal(url,'/pages/app-detail/app-detail?cloud=1&id=pump')
+})

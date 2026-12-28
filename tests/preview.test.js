@@ -1,13 +1,13 @@
 // Offline renderer tests: no browser, external SDK, network or live backend writes.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm')
-function loadPreview(){
+function loadPreview(search=''){
  const elements=new Map(),events={}
  const element=()=>({innerHTML:'',textContent:'',scrollTop:0,classList:{toggle(){},add(){}},style:{},appendChild(){}})
  const document={getElementById:id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id)},querySelector:s=>s==='.status'?element():null,querySelectorAll:()=>[],addEventListener:(name,fn)=>{(events[name]||=[]).push(fn)},documentElement:element()}
- const context=vm.createContext({document,console,URLSearchParams,location:{search:''},setInterval(){},setTimeout(){},clearTimeout(){},matchMedia:()=>({matches:false})});context.window=context
+ const context=vm.createContext({document,console,URLSearchParams,location:{search},setInterval(){},setTimeout(){},clearTimeout(){},matchMedia:()=>({matches:false})});context.window=context
  const html=fs.readFileSync(require('node:path').join(__dirname,'../preview.html'),'utf8')
  const scripts=[...html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(([,attrs,body])=>attrs?.includes('src="utils/catalog.js"')?fs.readFileSync(require('node:path').join(__dirname,'../utils/catalog.js'),'utf8'):body)
- for(let code of scripts){code=code.replace('  syncIndustriesFromCloudBase();\n})();','  window.testAPI={PAGES,S,APPS,PRODUCTS,INDUSTRIES,go,frame,marketSingleHtml,marketMultiHtml,saveDraft,restoreDraft,syncIndustriesFromCloudBase,syncProductsFromCloudBase};\n})();');vm.runInContext(code,context)}
+ for(let code of scripts){code=code.replace('  syncCatalog();\n})();','  window.testAPI={PAGES,S,APPS,PRODUCTS,INDUSTRIES,go,frame,marketSingleHtml,marketMultiHtml,saveDraft,restoreDraft,syncCatalog,syncIndustriesFromCloudBase,syncProductsFromCloudBase};\n})();');vm.runInContext(code,context)}
  return {context,api:context.testAPI,elements,events}
 }
 test('all preview page render functions execute across four roles',()=>{
@@ -181,3 +181,45 @@ test('CloudBase links resolve by record ID and refresh when the target is remove
  assert.doesNotMatch(renderProduct(),/data-go="app-detail"/);
  assert.doesNotMatch(renderMa422(),/&quot;id&quot;:&quot;wearables&quot;/);
 });
+
+test('demo search: HA1460 opens 电子油泵, secondary codes and reverse links also match once',async()=>{
+ const {api,context,elements,events}=loadPreview('?demo=1&role=certified&q=1460')
+ const app={_id:'pump-id',code:'pump',name:'电子油泵',applicationCategory:'cat',
+  targetProduct:{_id:'main'},relatedProductCodes:'ITW-P-0004; ITW-P-0001；ITW-P-0005'}
+ const products=[
+  {_id:'main',name:'HA1460',code:'ITW-P-0014'},
+  {_id:'side',name:'5-Minute Epoxy',code:'ITW-P-0001'},
+  {_id:'rev',name:'BY-20',code:'ITW-P-0020',targetApplication:{_id:'pump-id'}},
+  {_id:'hidden',name:'Hidden-22',code:'ITW-P-0004',visible:false},
+  {_id:'other',name:'Other',code:'ITW-P-0055',description:'1460'}
+ ]
+ const apps=[app,{...app,_id:'x',code:'x',name:'未关联应用',targetProduct:'other',relatedProductCodes:''},
+   {...app,_id:'y',code:'y',name:'隐藏的应用',visible:false}]
+ const list=records=>({list:async()=>({data:{records}})})
+ context.cloudbase={init:()=>({models:{
+  industries:list([{_id:'road',code:'transportation',name:'交通'}]),
+  application_categories:list([{_id:'cat',industry:'road',name:'汽车电子'}]),
+  applications:list(apps),product:list(products),application_articles:list([]),
+  application_videos:list([]),application_documents:list([]),application_ach:list([])
+ },callFunction:async()=>({result:{ok:true,modules:[]}})})}
+ assert.equal(api.S.stack.at(-1).ps.kw,'1460')
+ assert.equal(await api.syncCatalog(),true)
+ const search=kw=>api.PAGES.search.results({kw})
+ assert.match(elements.get('sresult').innerHTML,/HA1460.*应用方案.*电子油泵/)
+ for(const kw of ['1460','ha1460','5-Minute','itw-p-0001','by-20','电子油泵']){
+  const html=search(kw)
+  assert.equal((html.match(/data-page="app-detail" data-id="pump"/g)||[]).length,1,kw)
+  assert.doesNotMatch(html,/未关联应用|隐藏的应用/)
+ }
+ assert.doesNotMatch(search('Hidden-22'),/电子油泵/)
+ app.relatedProductCodes+='，ITW-P-0014'
+ products[0].targetApplication='pump-id'
+ await api.syncCatalog()
+ assert.equal(search('1460').split('电子油泵').length,2)
+ const target={dataset:{act:'search-result',page:'app-detail',id:'pump',access:'certified'}}
+ await events.click[0]({target:{closest:()=>target}})
+ assert.match(elements.get('body').innerHTML,/电子油泵[\s\S]*相关产品[\s\S]*HA1460/)
+ apps.length=0
+ await api.syncCatalog()
+ assert.doesNotMatch(search('1460'),/电子油泵/)
+})

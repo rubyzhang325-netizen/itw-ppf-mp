@@ -10,7 +10,8 @@
     </view>
   </block>
   <block wx:else>
-    <view wx:for="{{groups}}" wx:for-index="groupIndex" wx:key="name" wx:if="{{item.list.length}}">
+    <block wx:for="{{groups}}" wx:for-index="groupIndex" wx:key="name">
+    <view wx:if="{{item.list.length}}">
       <view class="section-title">{{item.name}} <text class="muted">{{item.count}}</text></view>
       <view wx:for="{{item.list}}" wx:for-item="r" wx:key="key" class="card row" bindtap="open" data-i="{{groupIndex}}" data-j="{{index}}">
         <view class="t">{{r.title}}</view>
@@ -18,6 +19,7 @@
       </view>
       <view wx:if="{{item.more}}" class="hot" bindtap="more" data-i="{{groupIndex}}">加载更多</view>
     </view>
+    </block>
     <view wx:if="{{total === 0}}" class="empty">没有找到“{{keyword}}”相关内容</view>
   </block>
 </view>

@@ -77,14 +77,14 @@ async function detail(type, id) {
   return item
 }
 
-async function sources(type) {
+async function listRecords(type, select) {
   const api = models()
   if (!api) return []
   const entries = []
   const pageSize = 100
   for (let pageNumber = 1; ; pageNumber++) {
     const { data, error } = await api[MODELS[type].name].list({
-      select: fields(type, true),
+      select,
       filter: { where: {} },
       orderBy: [{ _id: 'asc' }],
       pageNumber,
@@ -92,15 +92,41 @@ async function sources(type) {
     })
     if (error) throw error
     const rows = (data && data.records) || []
-    for (const row of rows) {
-      const item = entry(type, row)
-      const hasTarget = Object.entries(MODELS[type].targets).some(([field, targetType]) => {
-        const id = relationId(row, field)
-        return id && (targetType !== type || id !== row._id)
-      })
-      if (item && auth.can(item.access) && hasTarget) entries.push(item)
-    }
+    entries.push(...rows)
     if (rows.length < pageSize) return entries
+  }
+}
+
+async function sources(type) {
+  const rows = await listRecords(type, fields(type, true))
+  return rows.filter(row => Object.entries(MODELS[type].targets).some(([field, targetType]) => {
+    const id = relationId(row, field)
+    return id && (targetType !== type || id !== row._id)
+  })).map(row => entry(type, row)).filter(item => item && auth.can(item.access))
+}
+
+// 只读取搜索和跳转需要的字段，详情仍由 showDetail 按当前身份检查。
+async function searchCatalog() {
+  const [products, apps] = await Promise.all([
+    listRecords('product', { ...fields('product', true), code: true, brand: true, series: true }),
+    listRecords('app', { ...fields('app', false), targetProduct: { _id: true }, relatedProductCodes: true })
+  ])
+  function visible(type, rows, extra) {
+    return rows.flatMap(row => {
+      const item = entry(type, row)
+      if (!item || !auth.can(item.access)) return []
+      return [{ ...item, cloudId: item.id, ...extra(row) }]
+    })
+  }
+  return {
+    PRODUCTS: visible('product', products, row => ({
+      recordCode: row.code, brandName: row.brand, series: row.series,
+      targetApplication: relationId(row, 'targetApplication')
+    })),
+    APPS: visible('app', apps, row => ({
+      targetProduct: relationId(row, 'targetProduct'),
+      relatedProductCodes: String(row.relatedProductCodes || '').split(/[\r\n,，;；]+/).map(s => s.trim()).filter(Boolean)
+    }))
   }
 }
 
@@ -136,4 +162,4 @@ async function showSources(page, type) {
   }
 }
 
-module.exports = { relationId, route, showDetail, showSources }
+module.exports = { relationId, route, showDetail, showSources, searchCatalog }

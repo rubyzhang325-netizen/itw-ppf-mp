@@ -505,16 +505,38 @@ window.ITW_FRONTEND["resources"] = module.exports; }
 function text(value) {if(Array.isArray(value))return value.map(text).join(' ');if(value&&typeof value==='object')return Object.values(value).map(text).join(' ');return String(value==null?'':value)}
 function normalize(value) {return text(value).replace(/<[^>]*>/g,' ').toLowerCase().replace(/新能源汽车动力电池|新能源动力电池/g,'新能源电池').replace(/\s+/g,' ').trim()}
 function matches(keyword,values) {const q=normalize(keyword);const hay=normalize(values);return !!q&&q.split(' ').every(t=>hay.includes(t))}
-function productText(p,brand={}) {return [p.name,p.code,p.brandName,brand.name,brand.cn,p.series,p.intro,p.usage,p.description,p.content,p.markets,p.fields,p.skus]}
+function productKeys(p) {
+ return [p.name,p.code,p.recordCode,(p.skus||[]).map(s=>s.code)]
+}
+function productText(p,brand={}) {return [productKeys(p),p.brandName,brand.name,brand.cn,p.series,p.intro,p.usage,p.description,p.content,p.markets,p.fields,p.skus]}
+
+// 只按产品名称、型号和编码扩展搜索，避免正文中偶然提及的型号带出无关应用。
+function productLinks(products,keyword) {
+ const ids=new Set(), codes=new Set(), reverse=new Set()
+ for(const p of products) {
+  if(p.visible===false || !p.cloudId || !matches(keyword,productKeys(p)))continue
+  ids.add(p.cloudId)
+  if(p.recordCode)codes.add(normalize(p.recordCode))
+  if(p.targetApplication)reverse.add(p.targetApplication)
+ }
+ return a=>ids.has(a.targetProduct) || reverse.has(a.cloudId) ||
+  (a.relatedProductCodes||[]).some(code=>codes.has(normalize(code)))
+}
 function search(data,keyword) {
  const groups=['产品','应用方案','推文','视频','文档','知识库'].map(name=>({name,list:[]}))
  const level={public:0,registered:1,certified:2,staff:3}
  const stricter=(a,b)=>(level[a||'public']||0)>=(level[b||'public']||0)?a||'public':b
  const add=(type,item,values,title,sub,page,id,access)=>{if(matches(keyword,values))groups[type].list.push({title,sub,page,id:id||item.id,access:access||item.access||'public'})}
  const context=x=>{const ind=x.ind||(data.INDUSTRIES||[]).find(i=>i.id===x.industryId); const sub=x.sub||(ind&&ind.subs.find(s=>s.id===x.subId));return [ind&&ind.name,sub&&sub.name].filter(Boolean).join(' > ')}
- ;(data.PRODUCTS||[]).forEach(p=>add(0,p,productText(p,(data.BRANDS||[]).find(b=>b.id===p.brand)),p.name,[p.brandName,p.series].join(' > '),'product-detail'))
+ const products=(data.PRODUCTS||[]).filter(p=>p.visible!==false)
+ const linked=productLinks(products,keyword)
+ products.forEach(p=>add(0,p,productText(p,(data.BRANDS||[]).find(b=>b.id===p.brand)),p.name,[p.brandName,p.series].filter(Boolean).join(' > '),'product-detail'))
  ;(data.APPS||[]).forEach(a=>{
-  const c=context(a);add(1,a,[c,a.name,a.desc,a.summary,a.publicSummary,a.content],a.name,c,'app-detail')
+  if(a.visible===false)return
+  const c=context(a)
+  if(linked(a)||matches(keyword,[c,a.name,a.desc,a.summary,a.publicSummary,a.content])) {
+   groups[1].list.push({title:a.name,sub:c,page:'app-detail',id:a.id,access:a.access||'public'})
+  }
   const allResources=a.resources||[]
   const resources=allResources.filter(r=>r.visible!==false)
   const articleRows=allResources.some(r=>r.kind==='article')?resources.filter(r=>r.kind==='article'):(a.articles||[])
@@ -1004,7 +1026,7 @@ const mediaFileIds = [
         });
 
       // 第三层：真实应用
-      if (applicationRecords.length > 0) {
+      if (Array.isArray(applicationResult.data?.records)) {
         APPS.splice(0, APPS.length);
 
         applicationRecords
@@ -1185,6 +1207,7 @@ const mediaFileIds = [
     const CLIENT_PARAMS =
     new URLSearchParams(window.location.search);
 
+  let searchStatus = '';
   const CLIENT_ROLE =
     CLIENT_PARAMS.get('role');
 
@@ -1512,10 +1535,11 @@ const mediaFileIds = [
       },
       results(st) {
         if (!st.kw) return `<div class="st">热门搜索</div><div style="display:flex;flex-wrap:wrap;gap:8px">${['Devcon', '得复康', '润滑油', '风能', '手册'].map(h => `<button style="border:0;background:#fff;border-radius:999px;padding:5px 14px;font:inherit;font-size:13px;cursor:pointer;color:#1f1f1f" data-act="hot" data-k="${h}">${h}</button>`).join('')}</div>`;
+        const status = searchStatus ? '<p role="status" class="mut">' + searchStatus + '</p>' : '';
         const groups = searchEngine.search({PRODUCTS,BRANDS,APPS,VIDEOS,DOCS,COMPANY,FAQ},st.kw).filter(g=>g.count);
-        if(!groups.length)return `<div class="empty">没有找到“${esc(st.kw)}”相关内容</div>`;
+        if(!groups.length)return status || `<div class="empty">没有找到“${esc(st.kw)}”相关内容</div>`;
         const limit=st.limit||20;
-        return groups.map(g=>`<div class="st">${g.name} <span class="mut">${g.count}</span></div>${g.list.slice(0,limit).map(r=>`<div class="card cp tap" data-act="search-result" data-access="${esc(r.access)}" data-page="${r.page}" data-id="${esc(r.id)}"><div>${esc(r.title)}</div><div class="mut">${esc(r.sub)}${can(r.access)?'':' · 🔒'}</div></div>`).join('')}${g.count>limit?'<button class="btnp" data-act="more-search">加载更多</button>':''}`).join('');
+        return status + groups.map(g=>`<div class="st">${g.name} <span class="mut">${g.count}</span></div>${g.list.slice(0,limit).map(r=>`<div class="card cp tap" data-act="search-result" data-access="${esc(r.access)}" data-page="${r.page}" data-id="${esc(r.id)}"><div>${esc(r.title)}</div><div class="mut">${esc(r.sub)}${can(r.access)?'':' · 🔒'}</div></div>`).join('')}${g.count>limit?'<button class="btnp" data-act="more-search">加载更多</button>':''}`).join('');
       } },
 
     kb: { title: '专属知识库', ppt: '8', access: 'registered', vis: () => can('registered') ? ['all', '所有用户可见'] : ['no', '无权限用户的进入界面'],
@@ -1747,7 +1771,7 @@ const mediaFileIds = [
   t.disabled = true;
   toast('正在获取最新内容…');
 
-  const [synced] = await Promise.all([syncIndustriesFromCloudBase(), syncProductsFromCloudBase()]);
+  const synced = await syncCatalog();
 
   const syncButton = document.querySelector('.nav .sync');
   if (syncButton) syncButton.disabled = false;
@@ -2105,6 +2129,7 @@ const mediaFileIds = [
           return {
             id: r.code || r._id,
             cloudId: r._id,
+            recordCode: r.code,
             targetApplication: relationId(r, "targetApplication"),
             name: r.name || '未命名产品',
             brand: brandId,
@@ -2178,6 +2203,7 @@ const mediaFileIds = [
         newBrands.length,
         '个品牌'
       );
+      return true;
 
     } catch (error) {
       // 产品同步失败不影响应用库与其他页面
@@ -2188,12 +2214,26 @@ const mediaFileIds = [
     }
   }
 
-  // 独立启动产品库同步，不影响现有应用库联动
-  syncProductsFromCloudBase();
+  function updateSearchStatus(message) {
+    searchStatus = message;
+    if (cur().page === 'search') $('sresult').innerHTML = PAGES.search.results(cur().ps);
+  }
+  async function syncCatalog() {
+    updateSearchStatus('正在读取产品和应用…');
+    const [apps, products] = await Promise.all([syncIndustriesFromCloudBase(), syncProductsFromCloudBase()]);
+    updateSearchStatus(apps && products ? '' : '云端数据未完整加载，关联结果可能不全。请点右上角刷新。');
+    return apps && products;
+  }
 
   S.stack = [frame('index')];
+  const initialQuery = CLIENT_PARAMS.get('q')?.trim().slice(0, 100);
+  if (initialQuery) {
+    const searchFrame = frame('search');
+    searchFrame.ps.kw = initialQuery;
+    S.stack.push(searchFrame);
+  }
   render(true);
-  syncIndustriesFromCloudBase();
+  syncCatalog();
 })();
 </script>
 
