@@ -60,7 +60,16 @@ Page({
     wx.navigateTo({ url: '/pages/kb-doc/kb-doc?sales=1&id=' + this.data.app.achDocId })
   },
 
-  onHide() { this.catalogRequest = null },
+  onVideoPlay(e) {
+    const id = e.currentTarget.id
+    if (this.playingId && this.playingId !== id) wx.createVideoContext(this.playingId, this).pause()
+    this.playingId = id
+  },
+  onHide() {
+    this.catalogRequest = null
+    if (this.playingId) wx.createVideoContext(this.playingId, this).pause()
+    this.playingId = null
+  },
   onUnload() { this.catalogRequest = null },
   onVideoError() { wx.showToast({title:'视频暂时无法播放，请稍后重试',icon:'none'}) },
   onShareAppMessage() {

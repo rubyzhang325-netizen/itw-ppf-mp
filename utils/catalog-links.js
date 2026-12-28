@@ -78,11 +78,52 @@ async function secondaryProducts(row) {
     .map(item => ({ ...item, label: '产品' }))
 }
 
+function videoFiles(value) {
+  if (!value) return []
+  if (Array.isArray(value)) return value.flatMap(videoFiles)
+  if (typeof value === 'object') {
+    return videoFiles(value.tempFileURL || value.download_url || value.fileID || value.fileId ||
+      value.cloudPath || value.url || value.value)
+  }
+  if (typeof value !== 'string') return []
+  const src = value.trim()
+  if (/^[\[{]/.test(src)) {
+    try { return videoFiles(JSON.parse(src)) } catch (_) { return [] }
+  }
+  return /^(cloud|https):\/\//i.test(src) ? [src] : []
+}
+
+// 详情页单独读取视频，媒体字段或临时地址不可用时仍保留已有的关联链接。
+async function applicationVideos(item) {
+  if (!auth.can('certified') || !auth.can(item.access)) return {}
+  const api = models()
+  const { data, error } = await api.applications.get({
+    filter: { where: { _id: { $eq: item.id } } }, select: { attachmentVideos: true }
+  })
+  if (error) throw error
+  const sources = [...new Set(videoFiles(data && data.attachmentVideos))]
+  const ids = sources.filter(s => s.startsWith('cloud://'))
+  const urls = new Map()
+  if (ids.length) {
+    try {
+      const result = await wx.cloud.getTempFileURL({ fileList: ids })
+      for (const file of result.fileList || []) {
+        if (/^https:\/\//i.test(file.tempFileURL)) urls.set(file.fileID, file.tempFileURL)
+      }
+    } catch (_) { /* HTTPS 视频仍可播放。 */ }
+  }
+  const videos = sources.map((s,i) => ({
+    id: 'attachment-' + i, title: '应用视频 ' + (i+1), src: urls.get(s) || (s.startsWith('https://') ? s : '')
+  })).filter(v => v.src)
+  return { videos, videoError: videos.length !== sources.length }
+}
+
 async function detail(type, id) {
   const row = await getRow(type, id, true)
   const item = entry(type, row)
   if (!item || !auth.can(item.access)) return item
 
+  const clips = type === 'app' ? applicationVideos(item).catch(() => ({videoError:true})) : null
   const destinations = Object.entries(MODELS[type].targets).map(async ([field, targetType]) => {
     const targetId = relationId(row, field)
     if (!targetId || (targetType === type && targetId === id)) return null
@@ -95,6 +136,10 @@ async function detail(type, id) {
   item.links = (await Promise.allSettled(destinations)).flatMap(result =>
     result.status === 'fulfilled' && result.value ? result.value : []
   )
+  if (clips) {
+    const result = await clips
+    if (auth.can('certified') && auth.can(item.access)) Object.assign(item, result)
+  }
   return item
 }
 

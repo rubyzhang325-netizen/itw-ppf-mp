@@ -338,3 +338,62 @@ test('apps navigation follows both cloud sort fields and visibility without movi
  await api.syncIndustriesFromCloudBase()
  assert.match(html(),/暂无可显示的行业/)
 })
+
+test('application audio button starts in a gesture, unmutes and pauses other clips',async()=>{
+ const {api,events,elements,context}=loadPreview('?demo=1&role=certified&check=audio')
+ assert.equal(api.S.stack.at(-1).page,'audio-check')
+ const html=elements.get('body').innerHTML
+ assert.match(html,/demo\/audio-check\.mp4/)
+ assert.doesNotMatch(html,/<video[^>]*\b(muted|autoplay)\b/)
+ const button={dataset:{act:'video-sound'},closest:()=>card}
+ const card={querySelector:q=>q==='video'?video:button}
+ let plays=0
+ const video={tagName:'VIDEO',muted:true,paused:true,volume:0,readyState:3,closest:()=>card,
+   play(){assert.equal(this.muted,false);assert.equal(this.volume,1);plays++;this.paused=false}}
+ const other={paused:false,pause(){this.paused=true}}
+ context.document.querySelectorAll=()=>[video,other]
+ const click=()=>events.click[0]({target:{closest:()=>button}})
+ const playing=click()
+ assert.equal(plays,1)
+ await playing
+ events.playing[0]({target:video})
+ assert.equal(other.paused,true)
+ assert.equal(button.textContent,'静音')
+ await click()
+ assert.equal(video.muted,true)
+ await click()
+ assert.equal(video.muted,false)
+ assert.equal(plays,1)
+ video.audioTracks=[]
+ events.loadeddata[0]({target:video})
+ assert.equal(button.textContent,'原片无音轨')
+ assert.equal(button.disabled,true)
+})
+
+test('audio demo uses the live pump attachment, handles failure and respects access',async()=>{
+ const {api,context,elements}=loadPreview('?demo=1&role=certified&check=audio')
+ const model=records=>({list:async()=>({data:{records}})})
+ const app={_id:'a',name:'电子油泵',code:'pump',applicationCategory:'cat',attachmentVideos:['cloud://test/real.mp4']}
+ const models={industries:model([{_id:'road',code:'transportation',name:'交通'}]),
+  application_categories:model([{_id:'cat',industry:'road',name:'汽车电子'}]),
+  applications:model([app]),product:model([]),application_articles:model([]),application_videos:model([]),
+  application_documents:model([]),application_ach:model([])}
+ context.cloudbase={init:()=>({models,callFunction:async()=>({result:{ok:true,modules:[]}}),
+  getTempFileURL:async({fileList})=>({fileList:fileList.map(fileID=>({fileID,tempFileURL:'https://test/real.mp4'}))})})}
+ assert.equal(await api.syncCatalog(),true)
+ const html=()=>elements.get('audio-cloud').innerHTML
+ assert.match(html(),/real\.mp4/)
+ assert.match(html(),/有声播放/)
+ const normal=api.PAGES['app-detail'].render({},{id:'pump'})
+ assert.match(normal,/有声播放/)
+ assert.doesNotMatch(normal,/audio-check\.mp4/)
+ api.S.user={role:'guest'}
+ await api.syncCatalog()
+ assert.doesNotMatch(html(),/real\.mp4/)
+ api.S.user={role:'certified'}
+ models.applications={list:async()=>({error:new Error('offline')})}
+ assert.equal(await api.syncCatalog(),false)
+ assert.match(html(),/云端原片未加载/)
+ assert.doesNotMatch(html(),/real\.mp4/)
+ assert.match(elements.get('body').innerHTML,/audio-check\.mp4/)
+})

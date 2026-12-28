@@ -186,6 +186,12 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); fon
 .app-main-media { height: 140px; }
 .app-main-media.has-image, .preview-gate .app-main-media.has-image { height: auto; }
 .app-main-media.has-image .media-img { width: 100%; height: auto; object-fit: contain; }
+.sound-card .app-video { height:auto; aspect-ratio:16 / 9; object-fit:contain; }
+.sound-controls { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 14px; }
+.sound-controls span { min-width:0; overflow-wrap:anywhere; font-size:14px; }
+.sound-controls button { background:#8a1538; color:white; border:none; padding:10px 16px; min-height:42px; font:inherit; font-size:14px; border-radius:22px; flex:none; cursor:pointer; }
+.sound-controls button:disabled { background:#f3f1f2; color:#686167; }
+.audio-note { font-size:14px; line-height:1.65; color:#5c5256; margin:0 0 12px; }
 .app-video { width: 100%; height: 180px; display: block; object-fit: cover; background: #111; }
 .play { width: 44px; height: 44px; border-radius: 50%; background: rgba(0,0,0,.45); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 18px; margin-bottom: 6px; }
 .st { font-size: 15px; font-weight: 600; margin: 18px 0 9px; }
@@ -1160,7 +1166,8 @@ const mediaFileIds = [
           });
       }
 
-      saveDraft(cur()); render(); restoreDraft(cur());
+      // 只更新原片区域，避免云端数据返回时中断用户正在播放的测试片。
+      if (cur().page !== 'audio-check') { saveDraft(cur()); render(); restoreDraft(cur()); }
 
       console.log(
         'CloudBase catalog synchronized:',
@@ -1254,6 +1261,8 @@ const mediaFileIds = [
     new URLSearchParams(window.location.search);
 
   let searchStatus = '';
+  const audioDemo = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'audio';
+  let audioState = 'loading';
   const appsDemo = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('tab') === 'apps';
   const searchDemo = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'links';
   const sampleMode = searchDemo && CLIENT_PARAMS.get('sample') === '1';
@@ -1358,6 +1367,17 @@ const mediaFileIds = [
           <div class="g2">${apps.map(a => `<div class="tile" data-go="app-detail" data-q='{"id":"${a.id}"}'><div class="ph">${a.mainImageUrl ? `<img class="media-img" src="${esc(a.mainImageUrl)}" alt="${esc(a.name)}" loading="lazy">` : '应用图示'}</div><div class="tt">${esc(a.name)}</div><div class="ts">${esc(appPreview.summary(a,a.sub.name))}</div><div class="ts">${can(a.access) ? '查看详情' : '查看概览 · 完整方案需认证'}</div></div>`).join('')}</div>`, appIndustries);
       } },
 
+    'audio-check': { title:'应用视频声音测试', ppt:'5', vis:['ok','声音测试'],
+      render() {
+        return `<div class="pad">
+          <div class="st">1　测试手机声音</div>
+          <p class="audio-note">调高媒体音量，点「有声播放」，应听到三声提示音。</p>
+          ${videoHtml([{src:'demo/audio-check.mp4', title:'提示音测试片'}], '', true)}
+          <div class="st">2　电子油泵 · 应用原片</div>
+          <div id="audio-cloud">${audioOriginal()}</div>
+        </div>`;
+      } },
+
     'app-detail': { title: '应用库', ppt: '5–6', vis: () => can('certified') ? ['ok', '完整应用详情'] : ['all', '公开摘要预览'],
       previewGate:true,
       access: q => (byId(APPS, q.id) || APPS[0]).access,
@@ -1382,7 +1402,7 @@ const mediaFileIds = [
           ? `<button type="button" class="file" data-act="resource" data-url="${esc(url)}"><img class="media-img" src="${esc(url)}" alt="应用图片 ${index}" loading="lazy"></button>`
           : unavailable('图片 ' + index)).join('')}</div>` : '';
         const attachmentVideosHtml = videos.length ? `<div class="st">应用视频（${videos.length}）</div>${videos.map(({index,url}) => url
-          ? videoHtml([{src:url, title:'应用视频 ' + index}], '')
+          ? videoHtml([{src:url, title:'应用视频 ' + index}], '', true)
           : unavailable('视频 ' + index)).join('')}` : '';
         const attachmentFilesHtml = files.length ? `<div class="st">应用文件（${files.length}）</div><div class="g2">${files.map(({index,url}) => url
           ? `<button type="button" class="file" data-act="resource" data-url="${esc(url)}">查看应用文件 ${index}</button>`
@@ -1440,7 +1460,7 @@ const mediaFileIds = [
           ${attachmentVideosHtml}
           ${attachmentFilesHtml}
           ${articleHtml ? `<div class="st">相关推文</div><div class="hscroll">${articleHtml}</div>` : ''}
-          ${can(a.access)?videoHtml(appVideos,'应用视频'):''}
+          ${can(a.access)?videoHtml(appVideos,'应用视频',true):''}
 
           <div class="st">相关资料</div>${fileHtml}
         </div>`;
@@ -1706,9 +1726,64 @@ const mediaFileIds = [
   const ALLOW_EMPTY = true;
   // 测试阶段提交认证后直接成为认证会员；上线前改为 false，恢复“审核中”流程
   const AUTO_CERTIFY = true;
-  function videoHtml(items,title) {
-    return items.length ? `${title ? `<div class="st">${title}</div>` : ''}${items.map(v=>`<div class="card"><video class="app-video" src="${esc(v.src)}" ${v.poster?`poster="${esc(v.poster)}"`:''} controls playsinline preload="metadata"></video><div class="cp">${esc(v.title)}</div></div>`).join('')}` : '';
+  function audioOriginal() {
+    if (!can('certified')) return '<div class="audio-note">认证后可查看应用原片。</div>';
+    if (audioState === 'loading') return '<div class="audio-note">正在读取 CloudBase 应用视频…</div>';
+    if (audioState === 'failed') return '<div class="card cp audio-note">云端原片未加载，请点右上角刷新。上方测试片仍可播放。</div>';
+    const app = APPS.find(a => a.cloudId && a.name === '电子油泵' && can(a.access));
+    const clips = app ? (app.attachmentVideos || []).filter(v => v.url)
+      .map(v => ({src:v.url,title:'应用视频 ' + v.index})).concat(media.videos(app,can)) : [];
+    if (!clips.length) return '<div class="card cp audio-note">未找到可播放的电子油泵视频。</div>';
+    return videoHtml(clips, '', true) + '<p class="audio-note">若只能听到测试片，请核对原视频是否带有可播放的音轨。</p>';
   }
+
+  function videoHtml(items, title, soundControls = false) {
+    if (!items.length) return '';
+    return (title ? `<div class="st">${title}</div>` : '') + items.map(v => {
+      const caption = soundControls
+        ? `<div class="sound-controls"><span>${esc(v.title)}</span><button type="button" data-act="video-sound">有声播放</button></div>`
+        : `<div class="cp">${esc(v.title)}</div>`;
+      return `<div class="card${soundControls ? ' sound-card' : ''}"><video class="app-video" src="${esc(v.src)}" ${v.poster?`poster="${esc(v.poster)}"`:''} controls playsinline webkit-playsinline preload="metadata"></video>${caption}</div>`;
+    }).join('');
+  }
+
+  function updateSoundButton(video) {
+    const button = video.closest('.sound-card')?.querySelector('[data-act="video-sound"]');
+    if (!button) return;
+    // 只在浏览器明确提供音轨列表时判断，未实现此接口的设备仍然允许有声播放。
+    const noAudio = video.readyState >= 2 && video.audioTracks?.length === 0;
+    button.disabled = noAudio;
+    button.textContent = noAudio ? '原片无音轨' : video.paused || video.ended ? '有声播放'
+      : video.muted || video.volume === 0 ? '打开声音' : '静音';
+  }
+  for (const event of ['loadeddata','playing','pause','ended','volumechange']) {
+    document.addEventListener(event, e => {
+      const video = e.target;
+      if (video.tagName !== 'VIDEO' || !video.closest('.sound-card')) return;
+      if (event === 'playing') {
+        document.querySelectorAll('.sound-card video').forEach(other => {
+          if (other !== video && !other.paused) other.pause();
+        });
+      }
+      updateSoundButton(video);
+    }, true);
+  }
+  async function toggleVideoSound(video) {
+    if (!video.paused && !video.ended && !video.muted && video.volume > 0) {
+      video.muted = true;
+    } else {
+      // 播放和解除静音在同一次用户点击内执行，避免自动播放限制。
+      video.muted = false;
+      if (video.volume === 0) { try { video.volume = 1; } catch (_) {} }
+      try {
+        if (video.paused || video.ended) await video.play();
+      } catch (err) {
+        if (err.name !== 'AbortError') toast('请点视频内的播放键，并检查手机媒体音量');
+      }
+    }
+    updateSoundButton(video);
+  }
+
   function marketMultiHtml(value) {
     const ids=(value||[]).map(v=>typeof v==='string'?v:v.segmentId);
     return `<div class="market-multi"><div class="market-label">选择市场与细分行业（可跨市场多选）</div>${marketRules.MARKETS.map(m=>`<details><summary>${esc(m.name)}</summary><div class="market-options">${m.subs.map(sub=>`<label><input type="checkbox" name="industrySelections" value="${sub.id}" ${ids.includes(sub.id)?'checked':''}>${esc(sub.name)}</label>`).join('')}</div></details>`).join('')}<div class="market-summary">${selectedHtml(ids)}</div></div>`;
@@ -1829,6 +1904,7 @@ const mediaFileIds = [
     switch (d.act) {
       case 'remove-sector': {const form=t.closest('form');const input=Array.from(form.elements).find(el=>el.name==='industrySelections'&&el.value===d.id);if(input)input.checked=false;form.querySelector('.market-summary').innerHTML=selectedHtml(new FormData(form).getAll('industrySelections'));return;}
       case 'back': return back();
+      case 'video-sound': return toggleVideoSound(t.closest('.sound-card').querySelector('video'));
       case 'sync': {
   if (sampleMode) return toast('当前使用样例，请点「重试云端」');
   if (t.disabled) return;
@@ -2264,7 +2340,7 @@ const mediaFileIds = [
 
       // 产品加载完成后刷新当前页面
       if (normalized.length > 0) {
-        render();
+        if (cur().page !== 'audio-check') render();
       } else {
         console.warn('CloudBase product 当前没有可显示的产品');
       }
@@ -2303,11 +2379,19 @@ const mediaFileIds = [
   async function syncCatalog() {
     if (sampleMode) return false;
     updateSearchStatus('正在读取产品和应用…');
-    const [apps, products] = await Promise.all([syncIndustriesFromCloudBase(), syncProductsFromCloudBase()]);
+    const checkingAudio = cur().page === 'audio-check';
+    const catalog = syncIndustriesFromCloudBase().then(ok => {
+      if (checkingAudio) {
+        audioState = ok ? 'ready' : 'failed';
+        if (cur().page === 'audio-check') $('audio-cloud').innerHTML = audioOriginal();
+      }
+      return ok;
+    });
+    const [apps, products] = await Promise.all([catalog, syncProductsFromCloudBase()]);
     const sampleLink = searchDemo ? '<br><a style="display:inline-block;padding:12px 0;color:#8a1538" href="?demo=1&amp;role=certified&amp;check=links&amp;sample=1&amp;' + demoQuery + '">' + (demoApplication ? '用样例查看排序' : '用样例测试搜索') + '（非实时数据）</a>' : '';
     updateSearchStatus(apps && products ? '' : '云端数据未完整加载，关联结果可能不全。请点右上角刷新。' + sampleLink);
     if (apps && products) openDemoApplication();
-    return apps && products;
+    return checkingAudio ? apps : apps && products;
   }
 
   S.stack = [frame(appsDemo ? 'apps' : 'index')];
@@ -2332,7 +2416,9 @@ const mediaFileIds = [
     });
   }
   const initialQuery = demoApplication || CLIENT_PARAMS.get('q')?.trim().slice(0, 100);
-  if (initialQuery) {
+  if (audioDemo) {
+    S.stack.push(frame('audio-check'));
+  } else if (initialQuery) {
     const searchFrame = frame('search');
     searchFrame.ps.kw = initialQuery;
     if (demoApplication) searchFrame.pendingApp = demoApplication;

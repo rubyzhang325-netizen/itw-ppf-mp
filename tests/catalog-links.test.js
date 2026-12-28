@@ -40,6 +40,19 @@ test('CloudBase catalog navigation uses configured IDs and respects visibility',
     '/pages/app-detail/app-detail?cloud=1&id=b',
     '/pages/product-detail/product-detail?cloud=1&id=p'
   ])
+  apps.a.attachmentVideos = ['cloud://test/movie.mp4', {fileID:'cloud://test/movie.mp4'}, {value:'https://test/other.mp4'}, 'javascript:void(0)']
+  global.wx.cloud.getTempFileURL = async ({fileList}) => {
+    assert.deepEqual(fileList, ['cloud://test/movie.mp4'])
+    return {fileList:[{fileID:fileList[0],tempFileURL:'https://test/movie.mp4'}]}
+  }
+  await links.showDetail(page, 'app', 'a')
+  assert.deepEqual(page.data.cloudItem.videos.map(v=>v.src), ['https://test/movie.mp4','https://test/other.mp4'])
+  global.wx.cloud.getTempFileURL = async () => { throw new Error('offline') }
+  await links.showDetail(page, 'app', 'a')
+  assert.equal(page.data.cloudItem.videoError, true)
+  assert.deepEqual(page.data.cloudItem.videos.map(v=>v.src), ['https://test/other.mp4'])
+  assert.equal(page.data.cloudItem.links.length,2)
+  delete apps.a.attachmentVideos
   // The primary is last in the catalog and repeated among extra product codes.
   products.p.code = 'MAIN'
   products.p.sort = 100

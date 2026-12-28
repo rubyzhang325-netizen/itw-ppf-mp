@@ -1,5 +1,22 @@
 <import src="../../utils/catalog-links.wxml" />
-<template wx:if="{{cloudMode}}" is="cloud-detail" data="{{item:cloudItem,loading:cloudLoading,error:cloudError,lock:lock}}" />
+<template name="app-videos">
+  <block wx:if="{{videos && videos.length}}">
+    <view class="section-title">应用视频</view>
+    <view class="card" wx:for="{{videos}}" wx:key="id">
+      <video id="app-video-{{index}}" class="media-video" src="{{item.src}}" poster="{{item.poster}}"
+        controls muted="{{false}}" autoplay="{{false}}" show-mute-btn="{{true}}" object-fit="contain"
+        bindplay="onVideoPlay" binderror="onVideoError" />
+      <view class="card-pad">{{item.title}}</view>
+    </view>
+  </block>
+</template>
+<block wx:if="{{cloudMode}}">
+  <view class="cloud-detail-wrap"><template is="cloud-detail" data="{{item:cloudItem,loading:cloudLoading,error:cloudError,lock:lock}}" /></view>
+  <view wx:if="{{cloudItem && !lock && ((cloudItem.videos && cloudItem.videos.length) || cloudItem.videoError)}}" class="cloud-videos">
+    <template is="app-videos" data="{{videos:cloudItem.videos}}" />
+    <view wx:if="{{cloudItem.videoError}}" class="card card-pad">部分视频未能加载，请稍后重试。</view>
+  </view>
+</block>
 <block wx:else>
 <view class="breadcrumb">{{crumb}}</view>
 <view class="container">
@@ -23,10 +40,7 @@
     </view>
   </scroll-view>
 
-  <block wx:if="{{videos.length && !lock}}">
-    <view class="section-title">应用视频</view>
-    <view class="card" wx:for="{{videos}}" wx:key="id"><video class="media-video" src="{{item.src}}" poster="{{item.poster}}" controls binderror="onVideoError" /><view class="card-pad">{{item.title}}</view></view>
-  </block>
+  <template is="app-videos" data="{{videos:videos}}" />
 
   <view class="grid2 files" wx:if="{{documents.length}}"><view class="cell file" wx:for="{{documents}}" wx:key="id" bindtap="openDocument" data-url="{{item.url}}"><view class="file-ico">文档</view><view>{{item.title}}</view></view></view>
   <view class="grid2 files">
