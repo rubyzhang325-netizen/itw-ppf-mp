@@ -231,9 +231,18 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); fon
 .slide small { align-self: flex-start; font-size: 10px; background: rgba(255,255,255,.2); padding: 2px 8px; border-radius: 999px; margin-bottom: 8px; position: relative; }
 .slide b { font-size: 16px; line-height: 1.45; position: relative; max-width: 94%; }
 .slide em { font-style: normal; font-size: 11px; opacity: .8; margin-top: 8px; position: relative; }
-.dots { position: absolute; bottom: 10px; right: 14px; display: flex; gap: 4px; }
-.dots i { width: 6px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.45); transition: width .3s; }
-.dots i.on { background: #fff; width: 14px; }
+.banner { touch-action: pan-y pinch-zoom; user-select:none; -webkit-user-select:none; }
+.banner.multi .slide { padding-bottom:34px; }
+.banner .slides { width:100%; }
+.banner .banner-img { -webkit-user-drag:none; }
+.banner .dots { position:absolute; left:12px; right:12px; bottom:0; display:flex; justify-content:center; align-items:center; overflow-x:auto; scrollbar-width:none; }
+.banner button { display:grid; place-items:center; flex:none; width:28px; height:34px; padding:0; color:white; border:0; background:transparent; cursor:pointer; }
+.banner button:focus-visible { outline:1px solid white; outline-offset:-3px; }
+.dots button::before { content:''; width:7px; height:7px; border-radius:10px; background:rgba(255,255,255,.55); box-shadow:0 0 3px #0002; }
+.dots button[aria-current="true"]::before { width:18px; background:white; }
+.banner .playback { position:absolute; top:8px; right:8px; border-radius:50%; height:28px; background:#0003; }
+.playback::before { content:''; width:4px; height:10px; border-inline:3px solid white; }
+.playback.paused::before { width:0; height:0; border:6px solid transparent; border-left:9px solid white; transform:translateX(4px); }
 .notice { margin: 12px 16px 0; padding: 11px 12px 11px 14px; background: linear-gradient(90deg, #fff7f9, #fdeef3); border: 1px solid #f3dce4; color: #6b1a36; border-radius: 12px; font-size: 12px; display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .notice b { margin-left: auto; flex-shrink: 0; background: #8A1538; color: #fff; font-weight: 500; border-radius: 999px; padding: 4px 11px; font-size: 11px; }
 .mods { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px 16px 110px; }
@@ -507,17 +516,13 @@ button.file[data-act="preview"]:has(img) { padding:5px; }
 <script src="utils/detail-path.js"></script>
 <script src="utils/attachment-names.js"></script>
 <script src="utils/home-backgrounds.js"></script>
-<script src="utils/display-content.js"></script>
+<script src="utils/display-content.js?v=brands2"></script>
 <script>window.ITW_LOGO = "images/itw-logo.png";</script>
 <script>window.module = {};</script>
 <script src="utils/catalog.js"></script>
 <script>
   window.CATALOG = window.module.exports;
   delete window.module;
-  window.CATALOG.BRANDS = window.CATALOG.BRANDS.map(brand => ({
-    ...brand,
-    logo: (brand.logo || '').replace(/^\//, '')
-  }));
 </script>
 
 <script>
@@ -1243,9 +1248,10 @@ const mediaFileIds = [
       if (request !== contentRequests[content]) return false;
       if (isBanner) {
         BANNERS = window.itwDisplay.withStyle(data, DEFAULT_BANNERS);
-        S.banner = 0;
+        S.banner = S.banner < BANNERS.length ? S.banner : 0;
       } else {
         profiles = data;
+        rebuildDirectory();
       }
       ok = true;
     } catch (_) {
@@ -1257,7 +1263,6 @@ const mediaFileIds = [
       const p = byId(PRODUCTS, cur().q.id) || PRODUCTS[0];
       const brand = p && window.itwDisplay.profile(brandOf(p.brand) || {}, profiles);
       if (logo && brand) {
-        logo.dataset.fallback = brand.remoteLogo ? brand.originalLogo : '';
         logo.hidden = !brand.logo;
         if (brand.logo) logo.src = brand.logo;
         else logo.removeAttribute('src');
@@ -1275,8 +1280,14 @@ const mediaFileIds = [
       const photo = b.image ? `<img class="banner-img" src="${esc(b.image)}" alt="">${b.title || b.sub ? '<span class="banner-shade"></span>' : ''}` : '';
       return `<div class="slide${photo ? ' with-img' : ''}" style="background:${b.bg}" ${action}>${photo}${tag ? '<small>'+esc(tag)+'</small>' : ''}${b.title ? '<b>'+esc(b.title)+'</b>' : ''}${b.sub ? '<em>'+esc(b.sub)+(action ? ' ›' : '')+'</em>' : ''}</div>`;
     });
-    return `<div class="banner"><div class="slides" style="transform:translateX(-${S.banner * 100}%)">${slides.join('')}</div><div class="dots">${BANNERS.length > 1 ? BANNERS.map((_, i) => `<i class="${i === S.banner ? 'on' : ''}"></i>`).join('') : ''}</div></div>`;
+    const multiple = slides.length > 1;
+    const controls = multiple ? `<div class="dots">${slides.map((_,i) =>
+      `<button type="button" data-act="banner-select" data-i="${i}" aria-label="切换到第${i+1}张" aria-current="${i===S.banner}"></button>`).join('')}</div>
+      <button type="button" class="playback${bannerPaused ? ' paused' : ''}" data-act="banner-pause" aria-label="${bannerPaused ? '继续轮播' : '暂停轮播'}"></button>` : '';
+    return `<div class="banner${multiple ? ' multi' : ''}" role="region" aria-label="首页轮播">
+      <div class="slides" style="transform:translateX(-${S.banner*100}%)">${slides.join('')}</div>${controls}</div>`;
   }
+
   document.addEventListener('error', e => {
     const img = e.target;
     if (img.classList?.contains?.('module-bg')) {
@@ -1287,8 +1298,7 @@ const mediaFileIds = [
       img.hidden = true;
     }
     if (img.classList?.contains?.('blogo') || img.classList?.contains?.('detail-brand-logo')) {
-      if (img.dataset.fallback) { const url=img.dataset.fallback; delete img.dataset.fallback; img.src=url; }
-      else img.hidden=true;
+      img.hidden=true;
     }
   },true);
   // 线性图标（与小程序 images/icons/*.svg 相同）
@@ -1318,7 +1328,16 @@ const mediaFileIds = [
     }
   }));
   // 品牌与产品：ITW 的 【4国语言翻译】模版-小程序用2.xlsx（与小程序 utils/catalog.js 同一份数据）
-  const BRANDS = CATALOG.BRANDS.map(b => Object.assign({}, b, { count: CATALOG.PRODUCTS.filter(p => p.brand === b.id).length }));
+  let catalogBrands = CATALOG.BRANDS.map(b => ({id:b.id, name:b.name, cn:b.cn, count:CATALOG.PRODUCTS.filter(p=>p.brand===b.id).length}));
+  const BRANDS = catalogBrands.slice();
+  function rebuildDirectory() {
+    const selections = S.stack.filter(f=>f.page==='products').map(f=>{
+      const {b,series} = PAGES.products.list(f.ps);
+      return [f,b.id,b.name,series[f.ps.cat]];
+    });
+    BRANDS.splice(0,BRANDS.length,...window.itwDisplay.directory(catalogBrands,profiles,CATALOG.BRANDS));
+    for (const [f,id,name,series] of selections) Object.assign(f.ps,productPosition(id,name,series));
+  }
   const brandOf = id => BRANDS.find(b => b.id === id);
   const PRODUCTS = CATALOG.PRODUCTS.map(p => Object.assign({}, p, { brandName: brandOf(p.brand).name, code: p.skus.map(x => x.code).filter(Boolean).join(' / '), access: 'registered' }));
   // 市场对应的资料：按行业挂在知识库（行业通用），市场与行业的对应是默认做法
@@ -1495,7 +1514,7 @@ const mediaFileIds = [
   }
 
   function productPosition(brand, brandName, series) {
-    const index = Math.max(0, BRANDS.findIndex(b => b.id === brand || (brandName && b.name === brandName)));
+    const index = Math.max(0, BRANDS.findIndex(b => b.id === brand || (brandName && window.itwDisplay.key(b.name) === window.itwDisplay.key(brandName))));
     const list = PRODUCTS.filter(p => p.brand === BRANDS[index]?.id);
     const categories = [...new Set(list.map(p => p.series).filter(Boolean))];
     return {brand:index, cat:Math.max(0,categories.indexOf(series))};
@@ -1641,9 +1660,9 @@ const mediaFileIds = [
           return `<div style="padding:0 16px 110px"><div class="mut" style="margin-bottom:8px">“${esc(st.kw)}” 共 ${r.length} 个产品</div><div class="g2">${r.slice(0, 40).map(p => tile(p, p.brandName + ' · ' + p.series)).join('')}</div>${r.length > 40 ? '<p class="mut" style="text-align:center">仅显示前 40 个，请输入更具体的关键词</p>' : ''}</div>`;
         }
         const { b, series, list } = this.list(st);
-        const logo = b.logo ? `<img class="blogo" data-fallback="${esc(b.remoteLogo ? b.originalLogo : '')}" src="${esc(b.logo)}" alt="${esc(b.name)}">` : `<div class="blogo ph">${esc(b.name)}</div>`;
+        const logo = b.logo ? `<img class="blogo" src="${esc(b.logo)}" alt="${esc(b.name)}">` : '';
         const card = `<div class="card cp tap bcard" data-act="bintro">${'<div style="display:flex;align-items:center;gap:10px">' + logo + `<div><div style="font-weight:600">${esc(b.name)} ${esc(b.cn)}</div></div></div>`}
-          ${b.intro ? `<div class="bintro ${st.open ? 'open' : ''}">${esc(b.intro)}</div><div class="more">${st.open ? '收起' : '展开品牌介绍'}</div>` : '<div class="mut" style="margin-top:8px">品牌介绍待补充</div>'}</div>`;
+          ${b.intro ? `<div class="bintro ${st.open ? 'open' : ''}">${esc(b.intro)}</div><div class="more">${st.open ? '收起' : '展开品牌介绍'}</div>` : ''}</div>`;
         return `<div class="inav-body"><div class="left bleft">${BRANDS.map((x, i) => `<div class="ind brand ${i === st.brand ? 'on' : ''}" data-act="brand" data-i="${i}"><div>${esc(x.name)}${x.cn ? `<small>${esc(x.cn)}</small>` : ''}</div></div>`).join('')}</div><div class="bright"><div class="inav-top"><div class="subs">${series.length ? series.map((c, i) => `<div class="sub ${i === st.cat ? 'on' : ''}" data-act="cat" data-i="${i}">${esc(c)}</div>`).join('') : '<div class="sub mut">暂无产品</div>'}</div></div><div class="main">${card}<div class="g2">${list.map(p => tile(p, p.series + ' · ' + p.skus.length + ' 个规格')).join('')}</div></div></div></div>`;
       } },
 
@@ -1656,7 +1675,7 @@ const mediaFileIds = [
         const txt = t => `<div style="color:#555;line-height:1.7;font-size:13px;white-space:pre-wrap">${esc(t)}</div>`;
         return `${trail(st, 'product-detail', p, p.name)}<div class="pad">
           <div class="card ph" style="height:220px;flex-direction:column">产品图<span class="mut">${esc(p.skus[0] && p.skus[0].img || '')}（图片待 ITW 提供）</span></div>
-          <div class="card cp"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><img class="detail-brand-logo" alt="${esc(b.name)}" data-fallback="${esc(b.remoteLogo ? b.originalLogo : '')}" ${b.logo ? `src="${esc(b.logo)}"` : 'hidden'} style="height:22px;max-width:70px;object-fit:contain"><span class="mut">${esc(b.name + ' ' + b.cn)} · ${esc(p.series)}</span>${p.isNew ? '<span class="tagx" style="background:#8A1538;color:#fff">新品</span>' : ''}</div>
+          <div class="card cp"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><img class="detail-brand-logo" alt="${esc(b.name)}" ${b.logo ? `src="${esc(b.logo)}"` : 'hidden'} style="height:22px;max-width:70px;object-fit:contain"><span class="mut">${esc(b.name + ' ' + b.cn)} · ${esc(p.series)}</span>${p.isNew ? '<span class="tagx" style="background:#8A1538;color:#fff">新品</span>' : ''}</div>
             <div style="font-size:17px;font-weight:600;margin-bottom:6px">${esc(p.name)}</div>
             <div class="pst">产品概述</div>${txt(p.intro || '待补充')}
             ${p.usage ? `<div class="pst">使用方法和用途</div>${txt(p.usage)}` : ''}</div>
@@ -2046,17 +2065,23 @@ const mediaFileIds = [
   // ---------------- 导航 ----------------
   const cur = () => S.stack[S.stack.length - 1];
   function frame(page, q) { const P = PAGES[page]; return { page, q: q || {}, ps: P.init ? P.init(q || {}) : {} }; }
+  function refreshBrandView() {
+    if (['products','product-detail'].includes(cur().page) && !sampleMode) syncDisplay('brands');
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshBrandView(); });
   function go(page, q) {
     if (PAGES[page].tab) S.stack = [frame(page, q)];
     else S.stack.push(frame(page, q));
     S.lock = null; S.overlay = null;
     render(true);
+    refreshBrandView();
   }
   function returnTo(index) {
     if (!Number.isInteger(index) || index < 0 || index >= S.stack.length - 1) return;
     S.stack.length = index + 1;
     S.lock = S.overlay = null;
     render(true);
+    refreshBrandView();
   }
   function back() { returnTo(S.stack.length - 2); }
 
@@ -2102,6 +2127,7 @@ const mediaFileIds = [
       ? '<div class="mut" style="padding:6px 16px;background:#fff1db;color:#754719">云端未连接，当前为本地导航示例</div>' : '';
     body.innerHTML = localNote + sampleNotice + `<div class="${teaser ? 'library-peek' : lock ? 'blurred' : ''}">${html}</div>`;
     body.scrollTop = scrollTop ? 0 : top;
+    scheduleBanner();
     // Keep long category and brand lists aligned with the selected breadcrumb.
     for (const el of document.querySelectorAll('#body .subs .sub.on, #body .left .ind.on')) {
       const parent = el.parentElement;
@@ -2182,6 +2208,12 @@ const mediaFileIds = [
         if(link.url&&/^https?:\/\//.test(link.url))return window.open(link.url,'_blank','noopener,noreferrer');
         return toast('此入口暂未开放');
       }
+      case 'banner-select': return showBanner(+d.i);
+      case 'banner-pause':
+        bannerPaused = !bannerPaused;
+        t.classList.toggle('paused', bannerPaused);
+        t.setAttribute('aria-label', bannerPaused ? '继续轮播' : '暂停轮播');
+        return scheduleBanner();
       case 'banner': {
         const link = BANNERS[Number(d.i)]?.link;
         if (!link) return;
@@ -2380,25 +2412,72 @@ const mediaFileIds = [
     }
   });
 
-  let swipeStart=null,swipeAt=0;
-  document.addEventListener('pointerdown',e=>{if(BANNERS.length>1 && e.target.closest('.banner'))swipeStart={x:e.clientX,y:e.clientY};});
-  document.addEventListener('pointerup',e=>{
-    if(!swipeStart || BANNERS.length<2){swipeStart=null;return;}const dx=e.clientX-swipeStart.x,dy=e.clientY-swipeStart.y;swipeStart=null;
-    if(Math.abs(dx)<40||Math.abs(dx)<Math.abs(dy))return;
-    swipeAt=Date.now();S.banner=(S.banner+(dx<0?1:-1)+BANNERS.length)%BANNERS.length;
-    const slide=document.querySelector('.slides');if(slide)slide.style.transform=`translateX(-${S.banner*100}%)`;
-    document.querySelectorAll('.dots i').forEach((d,i)=>d.classList.toggle('on',i===S.banner));
+  // Keep navigation and the autoplay clock independent of unrelated catalog renders.
+  let bannerTimer = null, bannerPaused = false, drag = null, suppressClickUntil = 0;
+  function scheduleBanner(reset = false) {
+    const ready = BANNERS.length > 1 && cur().page === 'index' &&
+      !bannerPaused && !drag && !document.hidden && !S.lock && !S.overlay;
+    if (!ready || reset) { clearTimeout(bannerTimer); bannerTimer = null; }
+    if (!ready || bannerTimer != null) return;
+    bannerTimer = setTimeout(() => {
+      bannerTimer = null;
+      if (!document.hidden && !drag && !bannerPaused && cur().page === 'index' && !S.lock && !S.overlay)
+        showBanner(S.banner + 1);
+    }, 4000);
+  }
+  function showBanner(index) {
+    if (BANNERS.length < 2 || cur().page !== 'index') return;
+    S.banner = (index + BANNERS.length) % BANNERS.length;
+    const track = document.querySelector('.banner .slides');
+    if (track) track.style.transform = 'translateX(-' + S.banner * 100 + '%)';
+    document.querySelectorAll('.dots button').forEach((el,i) =>
+      el.setAttribute('aria-current',String(i === S.banner)));
+    scheduleBanner(true);
+  }
+  function startBannerDrag(target, point) {
+    if (BANNERS.length < 2 || !target.closest?.('.banner .slide')) return;
+    drag = { x:point.clientX, y:point.clientY, id:point.pointerId };
+    scheduleBanner();
+  }
+  function endBannerDrag(point) {
+    if (!drag || drag.id !== point.pointerId) return;
+    const dx = point.clientX - drag.x, dy = point.clientY - drag.y;
+    drag = null;
+    if (Math.abs(dx) >= 26 && Math.abs(dx) > Math.abs(dy)) {
+      suppressClickUntil = Date.now() + 400;
+      showBanner(S.banner + (dx < 0 ? 1 : -1));
+    } else scheduleBanner(true);
+  }
+  function resetBannerDrag() { drag = null; scheduleBanner(true); }
+  if (window.PointerEvent) {
+    document.addEventListener('pointerdown', e => {
+      if (e.isPrimary === false || e.button !== 0) return;
+      startBannerDrag(e.target, e);
+      if (drag) e.target.setPointerCapture?.(e.pointerId);
+    });
+    document.addEventListener('pointerup', endBannerDrag);
+    document.addEventListener('pointercancel', () => { if (drag) resetBannerDrag(); });
+  } else {
+    document.addEventListener('touchstart', e => {
+      if (e.touches.length === 1) startBannerDrag(e.target,e.touches[0]);
+      else if (drag) resetBannerDrag();
+    }, {passive:true});
+    document.addEventListener('touchend', e => endBannerDrag(e.changedTouches[0]), {passive:true});
+    document.addEventListener('touchcancel', () => { if (drag) resetBannerDrag(); });
+  }
+  document.addEventListener('visibilitychange', resetBannerDrag);
+  document.addEventListener('keydown', e => {
+    if (!e.target.closest?.('.banner') || !['ArrowLeft','ArrowRight'].includes(e.key)) return;
+    e.preventDefault();
+    showBanner(S.banner + (e.key === 'ArrowLeft' ? -1 : 1));
+    document.querySelector('.dots button[aria-current="true"]')?.focus();
   });
-  document.addEventListener('pointercancel',()=>{swipeStart=null;});
-  document.addEventListener('click',e=>{if(e.target.closest('.banner')&&Date.now()-swipeAt<350){e.preventDefault();e.stopImmediatePropagation();}},true);
+  document.addEventListener('click', e => {
+    if (Date.now() < suppressClickUntil && e.target.closest('.banner .slide')) {
+      e.preventDefault(); e.stopImmediatePropagation();
+    }
+  }, true);
   document.addEventListener('error',e=>{if(e.target.tagName==='VIDEO'){const p=e.target.parentElement;if(!p.querySelector('.video-error'))p.insertAdjacentHTML('beforeend','<div class="cp video-error">视频暂时无法播放，请稍后重试</div>');}},true);
-  setInterval(() => {
-    if (BANNERS.length < 2 || cur().page !== 'index' || S.lock || S.overlay || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    S.banner = (S.banner + 1) % BANNERS.length;
-    const sl = document.querySelector('.slides'); if (!sl) return;
-    sl.style.transform = `translateX(-${S.banner * 100}%)`;
-    document.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i === S.banner));
-  }, 4000);
 
   // ITW 产品库：从 CloudBase product 模型读取
   async function syncProductsFromCloudBase() {
@@ -2518,15 +2597,9 @@ const mediaFileIds = [
         .map(r => {
           const brandName = String(r.brand || '').trim();
 
-          const knownBrand = CATALOG.BRANDS.find(b =>
-            b.name.toLowerCase() === brandName.toLowerCase()
-          );
-
-          const brandId = knownBrand
-            ? knownBrand.id
-            : 'cloud-' + brandName
-                .toLowerCase()
-                .replace(/[^a-z0-9]+/g, '-');
+          const brandKey = window.itwDisplay.key(brandName);
+          const knownBrand = CATALOG.BRANDS.find(b => window.itwDisplay.key(b.name) === brandKey);
+          const brandId = knownBrand?.id || 'cloud-' + brandKey;
 
           const skus = parseSkus(
             r.skuInfo || r.skus || r.sku
@@ -2567,13 +2640,6 @@ const mediaFileIds = [
         })
         .sort((a, b) => a.sort - b.sort);
 
-      const priorProducts = new Map();
-      for (const frameItem of S.stack) {
-        if (frameItem.page === 'products') {
-          const {b,series} = PAGES.products.list(frameItem.ps);
-          priorProducts.set(frameItem,{id:b.id,name:b.name,series:series[frameItem.ps.cat]});
-        }
-      }
       // 只在云端查询成功后更新产品。
       // 不保留本地旧产品，确保后台删除能反映到网页。
       PRODUCTS.splice(0, PRODUCTS.length, ...normalized);
@@ -2583,29 +2649,12 @@ const mediaFileIds = [
         normalized.map(p => p.brand)
       )];
 
-      const newBrands = brandIds.map(id => {
+      catalogBrands = brandIds.map(id => {
         const product = normalized.find(p => p.brand === id);
-        const oldBrand = CATALOG.BRANDS.find(b => b.id === id);
-
-        return {
-          id,
-          name: product.brandName,
-          cn: product.brandCn,
-          logo: oldBrand?.logo || '',
-          intro: oldBrand?.intro || '',
-          count: normalized.filter(p => p.brand === id).length
-        };
+        return { id, name:product.brandName, cn:product.brandCn,
+          count:normalized.filter(p => p.brand === id).length };
       });
-
-      BRANDS.splice(0, BRANDS.length, ...newBrands);
-
-      // Preserve the selected brand and series across a background refresh.
-      for (const frameItem of S.stack) {
-        if (frameItem.page === 'products') {
-          const selected = priorProducts.get(frameItem);
-          Object.assign(frameItem.ps, productPosition(selected?.id,selected?.name,selected?.series));
-        }
-      }
+      rebuildDirectory();
 
       // 产品加载完成后刷新当前页面
       if (normalized.length > 0) {
@@ -2620,7 +2669,7 @@ const mediaFileIds = [
         '条原始记录，',
         normalized.length,
         '条可显示产品，',
-        newBrands.length,
+        catalogBrands.length,
         '个品牌'
       );
       return true;
@@ -2676,7 +2725,7 @@ const mediaFileIds = [
       }
     } else if (apps && products) openDemoApplication();
     if (cur().page === 'index') return home && banners;
-    if (startAtProducts && cur().page === 'products') return brands;
+    if (cur().page === 'products' || cur().page === 'product-detail') return !!(products && brands);
 
     return (checkingAudio || checkingAttachments) ? apps : apps && products;
   }

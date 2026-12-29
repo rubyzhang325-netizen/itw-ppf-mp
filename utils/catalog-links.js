@@ -1,3 +1,4 @@
+const {key:brandKey} = require('./display-content')
 const auth = require('./auth')
 
 const MODELS = {
@@ -210,7 +211,7 @@ async function libraryCatalog() {
 async function brandProducts(name) {
   const rows = await listRecords('product', {...fields('product',false), brand:true, series:true})
   return rows.flatMap(row => {
-    if (String(row.brand || '').trim().toLowerCase() !== name.trim().toLowerCase()) return []
+    if (brandKey(row.brand) !== brandKey(name)) return []
     const item = entry('product',row)
     return item && auth.can(item.access) ? [{...item,series:row.series || ''}] : []
   })

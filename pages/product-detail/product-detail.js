@@ -14,7 +14,7 @@ Page({
       return
     }
     const p = mock.findProduct(q.id) || mock.PRODUCTS[0]
-    const b = mock.findBrand(p.brand)
+    const b = display.profile(mock.findBrand(p.brand))
     const crumb = [p.brandName, p.series, p.name].join(' > ')
     this.setData({
       videos: media.productVideos(p, auth.can).primary,
@@ -33,7 +33,7 @@ Page({
       return Promise.all([catalogLinks.showDetail(this, 'product', this.cloudId),profiles]).then(([,data])=>{
         const name = this.data.cloudItem?.brandName
         if (this.profileRequest === request && name) {
-          const local = mock.BRANDS.find(brand => brand.name.toLowerCase() === name.toLowerCase())
+          const local = mock.BRANDS.find(brand => display.key(brand.name) === display.key(name))
           this.setData({b:display.profile(local || {name}, data)})
         }
       })
@@ -45,7 +45,7 @@ Page({
   onLogoError(e) {
     const brand = this.data.b
     if (brand && e.currentTarget.dataset.src === brand.logo) {
-      this.setData({'b.logo':brand.remoteLogo ? brand.originalLogo : '', 'b.remoteLogo':false})
+      this.setData({'b.logo':''})
     }
   },
   toConsult() { wx.navigateTo({ url: this.data.consultUrl }) },

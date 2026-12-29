@@ -36,20 +36,33 @@
       })).filter(b => b.title || b.sub || b.image).sort((a,b) => a.sort - b.sort)
     }
     return new Map(resolved.filter(b => key(b.name)).map(b => [key(b.name), {
-      intro:clean(b.intro),logo:b.backgroundImage,imageConfigured:b.imageConfigured
+      name:clean(b.name),intro:clean(b.intro),logo:b.backgroundImage,imageConfigured:b.imageConfigured
     }]))
   }
 
+  // The catalog owns product IDs and group order. Only the CMS owns the profile fields.
   function profile(brand, profiles) {
+    if (!brand) return brand
     const match = profiles?.get(key(brand.name)) || profiles?.get(key(brand.id))
-    if (!match) return brand
-    return { ...brand, intro:match.intro || brand.intro || '', logo:match.logo || brand.logo || '',
-      originalLogo:brand.logo || '', remoteProfile:true, remoteLogo:!!match.logo, imageConfigured:match.imageConfigured }
+    return { ...brand, intro:match?.intro || '', logo:match?.logo || '',
+      remoteProfile:!!match, imageConfigured:!!match?.imageConfigured }
+  }
+
+  function directory(products, profiles, catalog = products) {
+    const output = products.map(b => ({ id:b.id, name:b.name, cn:b.cn || '', count:b.count || 0 }))
+    const seen = new Set(output.map(b => key(b.name)))
+    if (profiles) for (const [k, item] of profiles) {
+      if (!k || seen.has(k)) continue
+      const local = catalog.find(b => key(b.name) === k)
+      output.push({ id:local?.id || 'cloud-' + k, name:item.name, cn:local?.cn || '', count:0 })
+      seen.add(k)
+    }
+    return output
   }
   function withStyle(rows,defaults) {
     return rows.map((b,i) => ({ ...b, bg:defaults[i % defaults.length]?.bg || '#8a1538' }))
   }
-  const api = { load, profile, withStyle, destination }
+  const api = { load, profile, directory, key, withStyle, destination }
   if (native) module.exports = api
   else root.itwDisplay = api
 })(typeof window === 'undefined' ? null : window)

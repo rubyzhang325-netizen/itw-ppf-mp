@@ -35,7 +35,6 @@
           <view class="card brand-card" bindtap="toggleIntro">
             <view class="brand-head">
               <image wx:if="{{brand.logo}}" class="logo" src="{{brand.logo}}" binderror="onLogoError" data-src="{{brand.logo}}" mode="aspectFit" />
-              <view wx:else class="ph logo">{{brand.name}}</view>
               <view class="brand-t">
                 <view class="brand-name">{{brand.name}} <text wx:if="{{brand.cn}}">{{brand.cn}}</text></view>
                 <view class="muted">{{brand.count}} 个产品</view>
@@ -43,7 +42,6 @@
             </view>
             <view wx:if="{{brand.intro}}" class="brand-intro {{introOpen ? 'open' : ''}}">{{brand.intro}}</view>
             <view wx:if="{{brand.intro}}" class="more">{{introOpen ? '收起' : '展开品牌介绍'}}</view>
-            <view wx:else class="muted brand-intro">品牌介绍待补充</view>
           </view>
           <view class="grid2">
             <view class="cell prod" wx:for="{{list}}" wx:key="id" data-url="{{item.url}}" bindtap="toDetail" data-id="{{item.id}}">

@@ -1,13 +1,13 @@
 // Offline renderer tests: no browser, external SDK, network or live backend writes.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm')
-function loadPreview(search=''){
+function loadPreview(search='', extras={}){
  const elements=new Map(),events={}
  const element=()=>({innerHTML:'',textContent:'',scrollTop:0,classList:{toggle(){},add(){}},style:{},appendChild(){}})
  const document={getElementById:id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id)},querySelector:s=>s==='.status'?element():null,querySelectorAll:()=>[],addEventListener:(name,fn)=>{(events[name]||=[]).push(fn)},documentElement:element()}
- const context=vm.createContext({document,console,URLSearchParams,location:{search},setInterval(){},setTimeout(){},clearTimeout(){},matchMedia:()=>({matches:false})});context.window=context
+ const context=vm.createContext({document,console,URLSearchParams,location:{search},setInterval(){},setTimeout(){},clearTimeout(){},matchMedia:()=>({matches:false}),...extras});context.window=context
  const html=fs.readFileSync(require('node:path').join(__dirname,'../preview.html'),'utf8')
  const scripts=[...html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(([,attrs,body])=>{
-  const local=attrs?.match(/src="(utils\/(?:detail-path|attachment-names|home-backgrounds|display-content|catalog)\.js)"/)
+  const local=attrs?.match(/src="(utils\/(?:detail-path|attachment-names|home-backgrounds|display-content|catalog)\.js)(?:\?[^"]*)?"/)
   return local ? fs.readFileSync(require('node:path').join(__dirname,'..',local[1]),'utf8') : body
  })
  for(let code of scripts){code=code.replace('  syncCatalog();\n})();','  window.testAPI={PAGES,S,APPS,PRODUCTS,INDUSTRIES,go,frame,marketSingleHtml,marketMultiHtml,saveDraft,restoreDraft,syncCatalog,syncDisplay,syncHomeModules,syncIndustriesFromCloudBase,syncProductsFromCloudBase};\n})();');vm.runInContext(code,context)}
@@ -686,7 +686,7 @@ test('banner check reads only published slides in order, handles photos, clears 
  assert.match(html,/data-act="banner" data-i="0"/)
  rows=[];assert(await api.syncDisplay('banners'));assert(!body.innerHTML.includes('class="banner"'))
 })
-test('brand matching keeps product identity and series, unmapped names retain local assets',async()=>{
+test('brand matching keeps product identity and series, unmapped names have no stale profile',async()=>{
  const {context,api,elements}=loadPreview('?demo=1&role=certified&check=brands')
  context.cloudbase={init:()=>({callFunction:async({data})=>{
   assert.equal(data.content,'brands')
@@ -712,4 +712,89 @@ test('native banner and brand data support cloud IDs and safe links',async()=>{
  const profiles=await d.load({callFunction:async()=>({result:{ok:true,brands:[{name:'Wynn’s',logo:'cloud://abc',intro:'新介绍'}]}})},'brands')
  const b=d.profile({id:'wynns',name:"Wynn's",logo:'local',count:5},profiles)
  assert.equal(b.logo,'cloud://abc');assert.equal(b.intro,'新介绍');assert.equal(b.count,5)
+})
+
+test('home advances, wraps, pauses, restarts on manual input and stops on other pages', async()=>{
+ const clocks=new Map()
+ let id=0
+ const {api,events,context,elements}=loadPreview('?demo=1&role=certified',{
+  matchMedia:()=>({matches:true}),PointerEvent:class {},
+  setTimeout(fn,ms){if(ms===4000)clocks.set(++id,fn);return id},
+  clearTimeout(k){clocks.delete(k)}
+ })
+ const tick=()=>{assert.equal(clocks.size,1);const [[k,fn]]=clocks;clocks.delete(k);fn()}
+ const track={style:{}}, active=[]
+ context.document.querySelector=sel=>sel==='.banner .slides'?track:sel==='.status'?{classList:{toggle(){}}}:null
+ context.document.querySelectorAll=sel=>sel==='.dots button'?[0,1,2].map(i=>({setAttribute:(_,v)=>{active[i]=v}})):[]
+ const tap=async(act,i)=>{
+  const btn={dataset:{act,i},setAttribute(){},classList:{toggle(){}}}
+  await events.click[0]({target:{closest:()=>btn}})
+ }
+ assert.match(elements.get('body').innerHTML,/切换到第3张/)
+ tick();assert.equal(api.S.banner,1);assert.equal(track.style.transform,'translateX(-100%)')
+ assert.deepEqual(active,['false','true','false'])
+ await tap('banner-select',2);assert.equal(api.S.banner,2)
+ tick();assert.equal(api.S.banner,0)
+ await tap('banner-pause');assert.equal(clocks.size,0)
+ const point=x=>({clientX:x,clientY:20,pointerId:3,button:0,target:{closest:()=>true}})
+ events.pointerdown.at(-1)(point(130));events.pointerup.at(-1)(point(55))
+ assert.equal(api.S.banner,1);assert.equal(clocks.size,0)
+ let prevented=false
+ events.click.at(-1)({target:{closest:()=>true},preventDefault(){prevented=true},stopImmediatePropagation(){}})
+ assert(prevented)
+ events.pointerdown.at(-1)(point(55)); events.pointerup.at(-1)(point(140))
+ assert.equal(api.S.banner,0)
+ await tap('banner-pause')
+ context.document.hidden=true;events.visibilitychange.forEach(fn=>fn());assert.equal(clocks.size,0)
+ context.document.hidden=false;events.visibilitychange.forEach(fn=>fn());tick();assert.equal(api.S.banner,1)
+ api.go('apps');assert.equal(clocks.size,0)
+ api.go('index');tick();assert.equal(api.S.banner,2)
+})
+test('touch-only browsers handle a swipe without treating a vertical scroll as a slide',()=>{
+ const {api,events}=loadPreview('?demo=1&role=guest')
+ const start=()=>events.touchstart[0]({touches:[{clientX:130,clientY:20}],target:{closest:()=>true}})
+ start();events.touchend[0]({changedTouches:[{clientX:72,clientY:160}]});assert.equal(api.S.banner,0)
+ start();events.touchend[0]({changedTouches:[{clientX:68,clientY:24}]});assert.equal(api.S.banner,1)
+ start();events.touchcancel[0]();events.touchend[0]({changedTouches:[{clientX:68,clientY:24}]});assert.equal(api.S.banner,1)
+})
+test('profiles work in both load orders, including a cleared profile and a brand without products',async()=>{
+ for(const productsFirst of [false,true]){
+  const {api,context,elements}=loadPreview('?demo=1&role=certified&tab=products')
+  const rows=[{name:'Rain·X',intro:'雨敌介绍',logo:'https://test/rain.png'},{name:'ITW',intro:'来自品牌资料',logo:'https://test/itw.png'}]
+  const records=[{name:'雨刷',_id:'r1',brand:'Rain-x',series:'玻璃'}]
+  context.cloudbase={init:()=>({callFunction:async()=>({result:{ok:true,brands:rows}}),
+   models:{product:{list:async()=>({data:{records}})}}})}
+  const products=()=>api.syncProductsFromCloudBase(),profiles=()=>api.syncDisplay('brands')
+  for (const sync of productsFirst?[products,profiles]:[profiles,products])assert(await sync())
+  const screen=()=>elements.get('body').innerHTML
+  assert.equal((screen().match(/data-act="brand"/g)||[]).length,2)
+  assert.match(screen(),/雨敌介绍/);assert.match(screen(),/rain.png/)
+  assert.match(screen(),/雨刷/)
+  const state=api.S.stack[0].ps
+  state.brand=1
+  await profiles();assert.match(screen(),/来自品牌资料/);assert.match(screen(),/itw.png/)
+  rows[1].intro='更新后';rows[1].logo='https://test/new.png'
+  await profiles();assert.match(screen(),/更新后/);assert.match(screen(),/new.png/)
+  rows[1].intro='';rows[1].logo=''
+  await profiles();assert.doesNotMatch(screen(),/更新后|new.png|itw.png|待补充/)
+ }
+})
+test('every catalog brand takes CMS text and images, and clears without reviving bundled copy',async()=>{
+ const display=require('../utils/display-content')
+ const catalog=require('../utils/catalog').BRANDS
+ const rows=catalog.map(b=>({name:b.name,intro:b.id+' fresh',logo:'https://test/'+b.id+'.png'}))
+ rows.push({name:'ITW',intro:'ITW fresh',logo:'https://test/itw.png'})
+ const profiles=await display.load({callFunction:async()=>({result:{ok:true,brands:rows}})},'brands')
+ const directory=display.directory(catalog,profiles)
+ assert.equal(directory.length,28)
+ for(const b of directory){
+  const matched=display.profile(b,profiles)
+  assert.equal(matched.intro, (b.name==='ITW'?'ITW':b.id)+' fresh')
+  assert.equal(matched.logo,'https://test/'+(b.name==='ITW'?'itw':b.id)+'.png')
+  const empty=display.profile({...b,intro:'已删除',logo:'local'},new Map())
+  assert.equal(empty.intro,'');assert.equal(empty.logo,'')
+ }
+ assert.equal(display.key('EPOCAST'),display.key('Epocast'))
+ assert.equal(display.key('Rain·X'),display.key('Rain-x'))
+ assert.equal(display.key('Wynn’s'),display.key("Wynn's"))
 })
