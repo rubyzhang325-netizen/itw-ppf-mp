@@ -19,3 +19,7 @@
 .cloud-detail-wrap .container { padding-bottom:0; }
 
 .app-cover{width:100%;display:block;height:320rpx;margin-bottom:0}.preview-gate{background:#fff;border-radius:24rpx;overflow:hidden;margin-top:12rpx}.teaser-copy{padding:32rpx 36rpx 0}.preview-fade{max-height:280rpx;position:relative;overflow:hidden;font-size:28rpx;color:#555;line-height:1.9;margin-top:16rpx}.context-copy{margin-top:20rpx}.preview-fade:after{content:'';position:absolute;inset:0;background:linear-gradient(to bottom,transparent 45%,rgba(255,255,255,.7) 80%,#fff);pointer-events:none}.gate-content{padding:8rpx 36rpx 28rpx;text-align:center}.gate-title{font-size:34rpx;font-weight:600;color:#222}.gate-text{font-size:24rpx;line-height:1.7;color:#888;margin:8rpx 0 20rpx}.gate-button{background:#8a1538;color:#fff;border-radius:999rpx;font-size:28rpx}.gate-back{font-size:24rpx;padding:20rpx 0 0;color:#777}
+.upload-row { display:flex; align-items:center; margin-bottom:16rpx; }
+.upload-type { flex:none; color:#8a1538; background:#faeef2; padding:12rpx 8rpx; min-width:72rpx; font-size:22rpx; text-align:center; border-radius:12rpx; margin-right:20rpx; }
+.upload-name { flex:1; min-width:0; word-break:break-all; font-size:28rpx; line-height:1.55; font-weight:500; }
+.upload-preview { flex:none; color:#8a1538; font-size:26rpx; margin-left:20rpx; font-weight:400; }

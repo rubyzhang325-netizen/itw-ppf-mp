@@ -47,8 +47,8 @@ test('CloudBase catalog navigation uses configured IDs and respects visibility',
     '/pages/product-detail/product-detail?cloud=1&id=p'
   ])
   apps.a.attachmentImages = ['https://test/phone.png', {value:'https://test/rail.png'}]
-  apps.a.attachmentFiles = [{fileID:'cloud://test/guide.pdf'}, 'https://test/diagram.JPG?sign=abc']
-  apps.a.attachmentVideos = ['cloud://test/movie.mp4', {fileID:'cloud://test/movie.mp4'}, {value:'https://test/other.mp4'}, 'javascript:void(0)']
+  apps.a.attachmentFiles = [{name:'应用单页.pdf',fileID:'cloud://test/guide.pdf'}, 'https://test/diagram.JPG?sign=abc']
+  apps.a.attachmentVideos = ['cloud://test/movie.mp4', {fileID:'cloud://test/movie.mp4',originalName:'应用介绍-新能源动力电池.mp4'}, {value:'https://test/other.mp4'}, 'javascript:void(0)']
   global.wx.cloud.getTempFileURL = async ({fileList}) => {
     assert.deepEqual(fileList, ['cloud://test/movie.mp4','cloud://test/guide.pdf'])
     return {fileList:[{fileID:fileList[0],tempFileURL:'https://test/movie.mp4'}]}
@@ -56,11 +56,14 @@ test('CloudBase catalog navigation uses configured IDs and respects visibility',
   await links.showDetail(page, 'app', 'a')
   assert.deepEqual(page.data.cloudItem.videos.map(v=>v.src), ['https://test/movie.mp4','https://test/other.mp4'])
   assert.deepEqual(page.data.cloudItem.images, ['https://test/phone.png','https://test/rail.png'])
+  assert.deepEqual(page.data.cloudItem.videos.map(v=>v.title),['应用介绍-新能源动力电池.mp4','other.mp4'])
+  assert.deepEqual(page.data.cloudItem.documents.map(f=>f.title),['应用单页.pdf','diagram.JPG'])
   assert.deepEqual(page.data.cloudItem.documents.map(f=>f.type),['pdf','jpg'])
   assert.equal(page.data.cloudItem.documents[0].fileID,'cloud://test/guide.pdf')
   global.wx.cloud.getTempFileURL = async () => { throw new Error('offline') }
   await links.showDetail(page, 'app', 'a')
   assert.equal(page.data.cloudItem.videoError, true)
+  assert.deepEqual(page.data.cloudItem.unavailableVideos,['应用介绍-新能源动力电池.mp4'])
   assert.deepEqual(page.data.cloudItem.videos.map(v=>v.src), ['https://test/other.mp4'])
   assert.equal(page.data.cloudItem.links.length,2)
   delete apps.a.attachmentVideos
@@ -145,4 +148,17 @@ test('native CloudBase photos, image files and PDF open in viewers and respect m
  user.role='guest'
  await page.openDocument(pdf)
  assert.equal(downloads,1)
+})
+
+test('attachment names follow explicit metadata, safe path and signed response filenames',()=>{
+  const {collect,label,fromURL}=require('../utils/attachment-names')
+  const fileID='cloud://test/00000000000000000000000000000000.pdf'
+  const files=collect([fileID,JSON.stringify({value:[{fileID,fileName:'产品手册.pdf'}]}),
+    {url:'https://test/upload/%E5%9B%BE%20A.JPG?sign=secret'},
+    {cloudPath:'old/path',tempFileURL:'https://test/signed',name:'上传名称.mp4'},
+    'javascript:example','https://test/other/1731544401298_文档.pdf'])
+  assert.deepEqual(files.map(f=>label(f)),['产品手册.pdf','图 A.JPG','上传名称.mp4','文档.pdf'])
+  assert.equal(fromURL(fileID),'')
+  assert.equal(label({id:fileID},'https://test/download?sign=secret&response-content-disposition=attachment%3B%20filename%3D%22hello.pdf%22'),'hello.pdf')
+  assert.equal(label({id:fileID},'https://test/download?sign=secret',{fileName:'源文件.pdf'}),'源文件.pdf')
 })

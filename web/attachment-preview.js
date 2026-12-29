@@ -8,7 +8,7 @@
   let pdfLibrary
 
   const isImage = el => el.dataset.kind === 'image' ||
-    /\.(?:png|jpe?g|jfif|gif|webp|bmp|avif|svg)(?:[?#]|$)/i.test(el.dataset.url)
+    [el.dataset.url,el.dataset.name].some(s => /\.(?:png|jpe?g|jfif|gif|webp|bmp|avif|svg)(?:[?#]|$)/i.test(s || ''))
   const valid = url => /^https?:\/\//i.test(url) || /^demo\/(?:figure-[12]\.png|attachment-check\.pdf)$/.test(url)
   const message = text => {
     const note = document.createElement('p')
@@ -38,7 +38,7 @@
 
   function toolbar(view) {
     const unit = view.photos ? '张' : '页'
-    title.textContent = view.photos ? '图片预览' : '文件预览'
+    title.textContent = (view.photoNames ? view.photoNames[view.index] : view.trigger.dataset.name) || (view.photos ? '图片预览' : '文件预览')
     status.textContent = view.count ? view.index + 1 + ' / ' + view.count : ''
     prev.disabled = view.index === 0
     next.disabled = view.index + 1 >= view.count
@@ -113,10 +113,11 @@
     toolbar(view)
     if (!valid(url)) return message('附件暂不可用，请关闭预览后刷新。')
     if (isImage(trigger)) {
-      const group = trigger.closest('.g2')
-      const photos = group ? [...group.querySelectorAll('[data-act="preview"]')]
-        .filter(isImage).map(el => el.dataset.url).filter(valid) : [url]
-      Object.assign(view, {photos, index:Math.max(0,photos.indexOf(url)), count:photos.length})
+      const group = trigger.closest('.g2, .upload-list')
+      const items = group ? [...group.querySelectorAll('[data-act="preview"]')]
+        .filter(el => isImage(el) && valid(el.dataset.url)) : [trigger]
+      Object.assign(view, {photos:items.map(el=>el.dataset.url), photoNames:items.map(el=>el.dataset.name),
+        index:Math.max(0,items.indexOf(trigger)), count:items.length})
       return show(view)
     }
     message('正在加载文件…')

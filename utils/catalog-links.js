@@ -81,58 +81,56 @@ async function secondaryProducts(row) {
     .map(item => ({ ...item, label: '产品' }))
 }
 
-function mediaFiles(value) {
-  if (!value) return []
-  if (Array.isArray(value)) return value.flatMap(mediaFiles)
-  if (typeof value === 'object') {
-    return mediaFiles(value.tempFileURL || value.download_url || value.fileID || value.fileId ||
-      value.cloudPath || value.url || value.value)
-  }
-  if (typeof value !== 'string') return []
-  const src = value.trim()
-  if (/^[\[{]/.test(src)) {
-    try { return mediaFiles(JSON.parse(src)) } catch (_) { return [] }
-  }
-  return /^(cloud|https):\/\//i.test(src) ? [src] : []
-}
+const attachmentNames = require('./attachment-names')
 
 // 详情页单独读取附件，媒体字段或临时地址不可用时仍保留已有的关联链接。
 async function applicationMedia(item) {
   if (!auth.can('certified') || !auth.can(item.access)) return {}
   const api = models()
   const { data, error } = await api.applications.get({
-    filter: { where: { _id: { $eq: item.id } } }, select: { attachmentVideos: true, attachmentImages: true, attachmentFiles: true, mainImage: true }
+    filter: { where: { _id: { $eq: item.id } } }, select: { videoFile: true, attachmentVideos: true, attachmentImages: true, attachmentFiles: true, mainImage: true }
   })
   if (error) throw error
-  const unique = field => [...new Set(mediaFiles(data && data[field]))]
-  const sources = unique('attachmentVideos')
-  const images = unique('attachmentImages')
-  const documents = unique('attachmentFiles')
-  const cover = unique('mainImage')[0]
-  const ids = [...new Set([...sources, ...images, ...documents, cover].filter(s => s && s.startsWith('cloud://')))]
+  const valid = values => attachmentNames.collect(values).filter(f=>/^(cloud|https):\/\//i.test(f.id))
+  const sources = valid([data?.attachmentVideos, data?.videoFile])
+  const images = valid(data?.attachmentImages)
+  const documents = valid(data?.attachmentFiles)
+  const cover = valid(data?.mainImage)[0]
+  const ids = [...new Set([...sources,...images,...documents,cover].filter(f=>f?.id.startsWith('cloud://')).map(f=>f.id))]
   const urls = new Map()
   for (let start = 0; start < ids.length; start += 50) {
     try {
       const result = await wx.cloud.getTempFileURL({ fileList: ids.slice(start, start + 50) })
       for (const file of result.fileList || []) {
-        if (/^https:\/\//i.test(file.tempFileURL)) urls.set(file.fileID, file.tempFileURL)
+        const url = file.tempFileURL || file.download_url || file.url
+        if (/^https:\/\//i.test(url)) urls.set(file.fileID || file.fileId, {...file,url})
       }
     } catch (_) { /* 保留其他已解析的附件。 */ }
   }
-  const resolve = s => urls.get(s) || (s && s.startsWith('https://') ? s : '')
-  const videos = sources.map((s,i) => ({
-    id: 'attachment-' + i, title: '应用视频 ' + (i+1), src: resolve(s)
-  })).filter(v => v.src)
+  const resolve = f => {
+    if (!f) return ''
+    return urls.get(f.id)?.url || [f.id,f.backup].find(url=>/^https:\/\//i.test(url)) || ''
+  }
+  const titleOf = f => attachmentNames.label(f,resolve(f),urls.get(f.id))
+  const clips = sources.map((f,i) => ({
+    id:'attachment-' + i, title:titleOf(f) || '应用视频 ' + (i+1), src:resolve(f)
+  }))
+  const videos = clips.filter(v => v.src)
   return {
     videos, videoError: videos.length !== sources.length,
+    unavailableVideos: clips.filter(v => !v.src).map(v => v.title),
     cover: resolve(cover),
     images: images.map(resolve).filter(Boolean),
-    imageError: images.some(s => !resolve(s)),
-    documents: documents.map((s,i) => ({
-      id: 'file-' + i, title: '应用文件 ' + (i+1), url: resolve(s),
-      fileID: s.startsWith('cloud://') ? s : '',
-      type: (s.split(/[?#]/)[0].match(/\.([a-z0-9]+)$/i)?.[1] || '').toLowerCase()
-    }))
+    imageError: images.some(f => !resolve(f)),
+    documents: documents.map((f,i) => {
+      const title = titleOf(f) || '应用文件 ' + (i+1)
+      const ext = name => name.match(/\.([a-z0-9]{1,8})$/i)?.[1] || ''
+      const type = (ext(title) || ext(f.id.split(/[?#]/)[0])).toLowerCase()
+      return {
+        id:'file-' + i, title, url:resolve(f), type, badge:type.toUpperCase() || '文件',
+        fileID:f.id.startsWith('cloud://') ? f.id : ''
+      }
+    })
   }
 }
 

@@ -1,5 +1,5 @@
 <import src="../../utils/catalog-links.wxml" />
-<detail-path wx:if="{{!lock && (cloudMode ? cloudItem : p)}}" kind="product-detail" record="{{cloudMode ? cloudItem : p)}}" />
+<detail-path wx:if="{{!lock && (cloudMode ? cloudItem : p)}}" kind="product-detail" record="{{cloudMode ? cloudItem : p}}" />
 <template wx:if="{{cloudMode}}" is="cloud-detail" data="{{item:cloudItem,loading:cloudLoading,error:cloudError,lock:lock}}" />
 <block wx:else>
 <view class="container {{lock ? 'blurred' : ''}}">

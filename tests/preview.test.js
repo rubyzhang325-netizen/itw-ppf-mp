@@ -6,7 +6,10 @@ function loadPreview(search=''){
  const document={getElementById:id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id)},querySelector:s=>s==='.status'?element():null,querySelectorAll:()=>[],addEventListener:(name,fn)=>{(events[name]||=[]).push(fn)},documentElement:element()}
  const context=vm.createContext({document,console,URLSearchParams,location:{search},setInterval(){},setTimeout(){},clearTimeout(){},matchMedia:()=>({matches:false})});context.window=context
  const html=fs.readFileSync(require('node:path').join(__dirname,'../preview.html'),'utf8')
- const scripts=[...html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(([,attrs,body])=>attrs?.includes('src="utils/detail-path.js"')?fs.readFileSync(require('node:path').join(__dirname,'../utils/detail-path.js'),'utf8'):attrs?.includes('src="utils/catalog.js"')?fs.readFileSync(require('node:path').join(__dirname,'../utils/catalog.js'),'utf8'):body)
+ const scripts=[...html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(([,attrs,body])=>{
+  const local=attrs?.match(/src="(utils\/(?:detail-path|attachment-names|catalog)\.js)"/)
+  return local ? fs.readFileSync(require('node:path').join(__dirname,'..',local[1]),'utf8') : body
+ })
  for(let code of scripts){code=code.replace('  syncCatalog();\n})();','  window.testAPI={PAGES,S,APPS,PRODUCTS,INDUSTRIES,go,frame,marketSingleHtml,marketMultiHtml,saveDraft,restoreDraft,syncCatalog,syncIndustriesFromCloudBase,syncProductsFromCloudBase};\n})();');vm.runInContext(code,context)}
  return {context,api:context.testAPI,elements,events}
 }
@@ -505,4 +508,46 @@ test('product series breadcrumb and knowledge ancestors skip intermediate screen
  assert.equal(api.S.stack.at(-1).page,'kb-training')
  await tap(1)
  assert.equal(api.S.stack.at(-1).page,'kb')
+})
+
+test('uploaded names appear on the original application and demo, including multiple files in reversed URL order',async()=>{
+ const {api,context,elements}=loadPreview('?demo=1&role=certified&check=names')
+ const list=records=>({list:async()=>({data:{records}})})
+ const app={_id:'b',code:'battery',name:'新能源动力电池',applicationCategory:'cat',
+   attachmentVideos:[{fileID:'cloud://test/movie.mp4',name:'应用介绍-新能源动力电池.mp4'}],
+   attachmentFiles:JSON.stringify([{fileId:'cloud://test/1.pdf',originalName:'方形电池-CTP液冷板.pdf'},
+    {value:'cloud://test/'+encodeURIComponent('电池箱体 A.pdf')},'https://test/doc.pdf?sign=private',
+    {fileName:'图纸 <A> & "B".jpg',url:'https://test/drawing.jpg'}])}
+ const models={industries:list([{_id:'t',code:'transportation',name:'交通'}]),
+   application_categories:list([{_id:'cat',industry:'t',name:'新能源动力电池'}]),
+   applications:list([app]),product:list([]),application_articles:list([]),application_videos:list([]),application_documents:list([]),application_ach:list([])}
+ context.cloudbase={init:()=>({models,callFunction:async()=>({result:{ok:true,modules:[]}}),
+   getTempFileURL:async({fileList})=>({fileList:fileList.reverse().map(fileID=>({fileID,tempFileURL:'https://test/'+fileID.split('/').pop()+'?sign=temporary'}))})})}
+ assert.equal(await api.syncCatalog(),true)
+ const demo=()=>elements.get('attachment-demo').innerHTML
+ const detail=()=>api.PAGES['app-detail'].render({},{id:'battery'})
+ for(const html of [demo(),detail()]){
+   assert.match(html,/>应用介绍-新能源动力电池\.mp4<\/span>/)
+   assert.match(html,/应用文件（4）/)
+   assert.match(html,/data-name="方形电池-CTP液冷板.pdf" data-url="https:\/\/test\/1\.pdf\?sign=temporary"/)
+   assert.match(html,/>电池箱体 A.pdf</)
+   assert.match(html,/>doc.pdf</)
+   assert.match(html,/>图纸 &lt;A&gt; &amp; &quot;B&quot;.jpg</)
+   assert.doesNotMatch(html,/应用视频 1|应用文件 1|本地示例/)
+ }
+ app.attachmentFiles=[{name:'新版.pdf',fileID:'cloud://test/1.pdf'}]
+ await api.syncCatalog()
+ assert.match(demo(),/>新版.pdf</)
+ assert.doesNotMatch(detail(),/CTP液冷板/)
+ api.S.user={role:'guest'}
+ await api.syncCatalog()
+ assert.doesNotMatch(demo()+detail(),/新版.pdf|介绍-新能源动力电池/)
+})
+test('file name demonstration makes the offline example explicit',async()=>{
+ const {api,elements}=loadPreview('?demo=1&role=certified&check=names')
+ await api.syncCatalog()
+ const html=elements.get('attachment-demo').innerHTML
+ assert.match(html,/本地示例/)
+ assert.match(html,/>ITW-有声播放测试.mp4</)
+ assert.match(html,/>ITW-应用附件预览示例.pdf</)
 })

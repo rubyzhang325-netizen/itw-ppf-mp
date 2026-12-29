@@ -395,7 +395,15 @@ button.file[data-act="preview"]:has(img) { padding:5px; }
 #attachment-view header { padding-top:max(6px,env(safe-area-inset-top)); }
 #attachment-view footer { padding-bottom:max(8px,env(safe-area-inset-bottom)); }
 #attachment-view #attachment-prev,#attachment-view #attachment-next { font-size:28px; }
-#attachment-title { font-weight:600; font-size:16px; }
+#attachment-title { font-weight:600; font-size:15px; line-height:1.45; overflow-wrap:anywhere; max-height:25vh; overflow:auto; }
+#attachment-close { flex:none; }
+.upload-list { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+.upload-row { display:flex; align-items:center; gap:12px; padding:15px 14px; min-width:0; background:#fff; border:0; border-radius:10px; font:inherit; text-align:left; color:#252126; cursor:pointer; }
+.upload-row:active { background:#f9eef1; }
+.upload-type { flex:none; background:#faeef2; color:#8a1538; border-radius:6px; padding:6px 3px; min-width:38px; text-align:center; font-size:11px; font-weight:600; }
+.upload-name { flex:1; min-width:0; font-size:14px; line-height:1.55; font-weight:500; overflow-wrap:anywhere; }
+.upload-preview { flex:none; color:#8a1538; font-size:13px; }
+.upload-list .mut { overflow-wrap:anywhere; }
 #attachment-zoom { border-radius:24px; background:#ffffff18 !important; padding:0 16px; }
 #attachment-status { font-variant-numeric:tabular-nums; }
 @media(max-width:600px) { #attachment-view { width:100%; height:100%; border-radius:0; } }
@@ -482,6 +490,7 @@ button.file[data-act="preview"]:has(img) { padding:5px; }
 </dialog>
 <script src="web/attachment-preview.js"></script>
 <script src="utils/detail-path.js"></script>
+<script src="utils/attachment-names.js"></script>
 <script>window.ITW_LOGO = "images/itw-logo.png";</script>
 <script>window.module = {};</script>
 <script src="utils/catalog.js"></script>
@@ -958,14 +967,8 @@ const resourceRecords =
         return '';
       };
 
-      const mediaFileIdsOf=value=>{
-        if(Array.isArray(value))return value.flatMap(mediaFileIdsOf);
-        if(typeof value==='string' && /^[\[{]/.test(value.trim())){try{return mediaFileIdsOf(JSON.parse(value))}catch(_){return []}}
-        if (value && typeof value === 'object') {
-          return mediaFileIdsOf(value.fileID || value.fileId || value.cloudPath || value.tempFileURL || value.download_url || value.url || value.value);
-        }
-        const id=mediaFileId(value);return id?[id]:[];
-      };
+      const { collect, label } = window.itwAttachmentNames;
+      const mediaFileIdsOf = value => collect(value).map(file => file.id);
       // 收集所有需要转换的 cloud:// 图片和视频地址
 const mediaFileIds = [
   ...new Set(
@@ -989,7 +992,7 @@ const mediaFileIds = [
   )
 ];
 
-      const mediaUrlByFileId = new Map();
+      const mediaUrlByFileId = new Map(), metadataById = new Map();
 
       // 将 cloud:// 地址批量转换成网页可显示的 HTTPS 地址
       for (let offset = 0; offset < mediaFileIds.length; offset += 50) {
@@ -1016,6 +1019,7 @@ const mediaFileIds = [
 
             if (fileId && url) {
               mediaUrlByFileId.set(fileId, url);
+              metadataById.set(fileId, file);
             }
           });
         } catch (mediaError) {
@@ -1035,9 +1039,10 @@ const mediaFileIds = [
         return mediaUrlByFileId.get(fileId) || '';
       };
 
-      const attachments = value => [...new Set(mediaFileIdsOf(value))].map((id, index) => {
-        const url = mediaUrl(id);
-        return { index: index + 1, url: /^https?:\/\//i.test(url) ? url : '' };
+      const attachments = value => collect(value).map((file, index) => {
+        const url = mediaUrl(file.id) || file.backup;
+        return { index:index + 1, name:label(file,url,metadataById.get(file.id)),
+          url:/^https?:\/\//i.test(url) ? url : '' };
       });
 
       // 第一层：行业
@@ -1158,6 +1163,9 @@ const mediaFileIds = [
               desc: item.description || '',
               mainImage: mediaFileId(item.mainImage),
               mainImageUrl: mediaUrl(item.mainImage),
+              videos: attachments(item.videoFile).filter(f=>f.url).map(f=>({
+                src:f.url, title:f.name || '应用视频 ' + f.index, poster:mediaUrl(item.videoCover)
+              })),
               videoFile: mediaFileIdsOf(item.videoFile),
               videoFileUrls: mediaFileIdsOf(item.videoFile).map(mediaUrl).filter(Boolean),
               videoFileUrl: mediaUrl(item.videoFile),
@@ -1193,7 +1201,7 @@ const mediaFileIds = [
             application.resources.push({
               id: item.code || item._id,
               cloudId: item._id,
-              title: item.title || '未命名资源',
+              title: item.title || attachments(item.resourceFile)[0]?.name || '未命名资源',
               summary: item.summary || '',
               kind: item.resourceKind || '',
               coverImage: mediaFileId(item.coverImage),
@@ -1303,6 +1311,7 @@ const mediaFileIds = [
 
   let searchStatus = '';
   const backDemo = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'back';
+  const namesDemo = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'names';
   const attachmentDemo = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'preview';
   let attachmentState = 'loading';
   const audioDemo = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'audio';
@@ -1425,7 +1434,7 @@ const mediaFileIds = [
           <div class="g2">${apps.map(a => `<div class="tile" data-go="app-detail" data-q='{"id":"${a.id}"}'><div class="ph">${a.mainImageUrl ? `<img class="media-img" src="${esc(a.mainImageUrl)}" alt="${esc(a.name)}" loading="lazy">` : '应用图示'}</div><div class="tt">${esc(a.name)}</div><div class="ts">${esc(appPreview.summary(a,a.sub.name))}</div><div class="ts">${can(a.access) ? '查看详情' : '查看概览 · 完整方案需认证'}</div></div>`).join('')}</div>`, appIndustries);
       } },
 
-    'attachment-check': { title:'应用附件预览', ppt:'5', vis:['ok','应用附件预览'],
+    'attachment-check': { title:namesDemo ? '应用附件名称' : '应用附件预览', ppt:'5', vis:['ok','应用附件预览'],
       render() { return `<div class="pad" id="attachment-demo">${attachmentDemoHtml()}</div>`; } },
     'audio-check': { title:'应用视频声音测试', ppt:'5', vis:['ok','声音测试'],
       render() {
@@ -1464,7 +1473,7 @@ const mediaFileIds = [
           ? `<div class="g2">${fileResources
               .map(
                 resource =>
-                  `<button type="button" class="file" data-act="preview" data-url="${esc(
+                  `<button type="button" class="file" data-act="preview" data-name="${esc(resource.title)}" data-url="${esc(
                     media.urls(resource.resourceFileUrl)[0] || resource.externalUrl || ''
                   )}">
                     <span class="fico">${
@@ -1781,18 +1790,26 @@ const mediaFileIds = [
     const imagesHtml = images.length ? `<div class="st">应用图片（${images.length}）</div><div class="g2">${images.map(({index,url}) => url
       ? `<button type="button" class="file" data-act="preview" data-kind="image" data-url="${esc(url)}"><img class="media-img" src="${esc(url)}" alt="应用图片 ${index}" loading="lazy"></button>`
       : unavailable('图片 ' + index)).join('')}</div>` : '';
-    const videosHtml = videos.length ? `<div class="st">应用视频（${videos.length}）</div>${videos.map(({index,url}) => url
-      ? videoHtml([{src:url, title:'应用视频 ' + index}], '', true)
-      : unavailable('视频 ' + index)).join('')}` : '';
-    const filesHtml = files.length ? `<div class="st">应用文件（${files.length}）</div><div class="g2">${files.map(({index,url}) => url
-      ? `<button type="button" class="file" data-act="preview" data-url="${esc(url)}">应用文件 ${index}<span class="mut">点击预览</span></button>`
-      : unavailable('文件 ' + index)).join('')}</div>` : '';
+    const display = (file, kind) => file.name || window.itwAttachmentNames.fromURL(file.url) || kind + ' ' + file.index;
+    const videosHtml = videos.length ? `<div class="st">应用视频（${videos.length}）</div>${videos.map(file => {
+      const name = display(file,'应用视频');
+      return file.url ? videoHtml([{src:file.url,title:name}], '', true)
+        : unavailable(esc(name) + ' · 视频 ' + file.index);
+    }).join('')}` : '';
+    const filesHtml = files.length ? `<div class="st">应用文件（${files.length}）</div><div class="upload-list">${files.map(file => {
+      const name = display(file,'应用文件');
+      const type = name.match(/\.([a-z0-9]{1,5})$/i)?.[1].toUpperCase() || '文件';
+      return file.url
+        ? `<button type="button" class="upload-row" data-act="preview" data-name="${esc(name)}" data-url="${esc(file.url)}"><span class="upload-type">${type}</span><span class="upload-name">${esc(name)}</span><span class="upload-preview">预览 ›</span></button>`
+        : unavailable(esc(name) + ' · 文件 ' + file.index);
+    }).join('')}</div>` : '';
     return {imagesHtml, videosHtml, filesHtml};
   }
 
   function attachmentDemoHtml() {
     if (!can('certified')) return '<div class="audio-note">认证后可查看应用附件。</div>';
     if (attachmentState === 'loading') return '<p class="audio-note">正在读取应用附件…</p>';
+    if (namesDemo) return namesDemoHtml();
     const live = attachmentState === 'ready' && APPS.find(a => a.cloudId && a.name === '智能穿戴设备密封与防护解决方案(test)' && can(a.access));
     const samples = {
       attachmentImages:[1,2].map(index => ({index,url:`demo/figure-${index}.png`})),
@@ -1805,13 +1822,33 @@ const mediaFileIds = [
       (cards.imagesHtml + cards.filesHtml || '<p class="audio-note">当前应用暂未添加图片或文件。</p>');
   }
 
+  function namesDemoHtml() {
+    const eligible = attachmentState === 'ready' ? APPS.filter(a => a.cloudId && can(a.access) &&
+      (a.attachmentVideos?.length || a.attachmentFiles?.length)) : [];
+    // Prefer the battery example from the review, then another real application with both kinds.
+    const score = a => (a.attachmentVideos?.length && a.attachmentFiles?.length ? 10 : 0) +
+      (/动力电池|方形电池/.test([a.name,...a.attachmentFiles.map(f=>f.name),...a.attachmentVideos.map(f=>f.name)].join(' ')) ? 5 : 0);
+    const live = eligible.sort((a,b) => score(b)-score(a))[0];
+    const example = {
+      attachmentVideos:[{index:1,name:'ITW-有声播放测试.mp4',url:'demo/audio-check.mp4'}],
+      attachmentFiles:[
+        {index:1,name:'ITW-应用附件预览示例.pdf',url:'demo/attachment-check.pdf'},
+        {index:2,name:'ITW-应用图片预览示例（第一张）.png',url:'demo/figure-1.png'}
+      ]
+    };
+    const cards = attachmentCards(live || example);
+    const heading = live ? `<div class="st">${esc(live.name)}</div>`
+      : '<p class="audio-note">未读取到云端附件，以下为本地示例。点右上角可重试。</p>';
+    return heading + cards.videosHtml + cards.filesHtml;
+  }
+
   function audioOriginal() {
     if (!can('certified')) return '<div class="audio-note">认证后可查看应用原片。</div>';
     if (audioState === 'loading') return '<div class="audio-note">正在读取 CloudBase 应用视频…</div>';
     if (audioState === 'failed') return '<div class="card cp audio-note">云端原片未加载，请点右上角刷新。上方测试片仍可播放。</div>';
     const app = APPS.find(a => a.cloudId && a.name === '电子油泵' && can(a.access));
     const clips = app ? (app.attachmentVideos || []).filter(v => v.url)
-      .map(v => ({src:v.url,title:'应用视频 ' + v.index})).concat(media.videos(app,can)) : [];
+      .map(v => ({src:v.url,title:v.name || '应用视频 ' + v.index})).concat(media.videos(app,can)) : [];
     if (!clips.length) return '<div class="card cp audio-note">未找到可播放的电子油泵视频。</div>';
     return videoHtml(clips, '', true) + '<p class="audio-note">若只能听到测试片，请核对原视频是否带有可播放的音轨。</p>';
   }
@@ -2565,7 +2602,7 @@ const mediaFileIds = [
     searchFrame.ps.kw = '智能穿戴设备密封与防护解决方案(test)';
     searchFrame.pendingBackDemo = true;
     S.stack.push(searchFrame);
-  } else if (attachmentDemo) {
+  } else if (attachmentDemo || namesDemo) {
     S.stack.push(frame('attachment-check'));
   } else if (audioDemo) {
     S.stack.push(frame('audio-check'));
