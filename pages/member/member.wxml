@@ -50,7 +50,6 @@
   <view class="kb" wx:for="{{kbEntries}}" wx:key="name" bindtap="openKb" data-url="{{item.url}}">
     <view class="ph kb-img {{backgrounds[item.name] ? 'has-cover' : ''}}">
       <image wx:if="{{backgrounds[item.name]}}" class="kb-cover" src="{{backgrounds[item.name]}}" mode="aspectFill" />
-      <view wx:if="{{backgrounds[item.name]}}" class="kb-shade"></view>
       <view class="kb-name">{{item.name}}</view>
     </view>
     <view class="kb-tag">{{certified ? '已解锁' : '🔒 认证会员可见'}}</view>

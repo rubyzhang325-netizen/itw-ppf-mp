@@ -384,10 +384,11 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); fon
 .kbc.kb-entry { border:0; }
 .kb-visual { position:relative; isolation:isolate; overflow:hidden; }
 .kb-visual .kb-cover { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:-2; }
-.kb-visual.has-cover::before { content:""; position:absolute; inset:0; z-index:-1; background:rgba(25,8,19,.52); }
+.kb-visual.has-cover { box-sizing:border-box; flex-direction:row; align-items:flex-end; padding:0 6px 8px; gap:10px; }
 .kb-visual .kb-title { font-size:18px; font-weight:600; color:#5b1830; }
 .kb-visual .kb-caption { margin-top:5px; }
-.kb-visual.has-cover, .kb-visual.has-cover .kb-title { color:#fff; text-shadow:0 1px 4px #14051188; }
+.kb-visual.has-cover .kb-title, .kb-visual.has-cover .kb-caption { color:#481329; line-height:24px; text-shadow:0 0 2px #fff, 0 0 5px #fff; }
+.kb-visual.has-cover .kb-caption { margin:0; font-size:13px; }
 .kbt { position: absolute; right: 10px; top: 10px; font-size: 10px; background: rgba(255,255,255,.88); padding: 2px 7px; border-radius: 999px; }
 .lrow { display: flex; align-items: center; justify-content: space-between; padding: 16px 14px; cursor: pointer; }
 .lrow b { font-size: 15px; display: block; margin-bottom: 3px; }
