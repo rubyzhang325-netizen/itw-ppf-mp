@@ -216,6 +216,11 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); fon
 .slide { flex: 0 0 100%; padding: 18px 20px; display: flex; flex-direction: column; justify-content: flex-end; color: #fff; cursor: pointer; position: relative; overflow: hidden; }
 .slide::before { content: ""; position: absolute; right: -30px; top: -40px; width: 160px; height: 160px; border-radius: 50%; border: 22px solid rgba(255,255,255,.08); }
 .slide::after { content: ""; position: absolute; right: 40px; bottom: -50px; width: 110px; height: 110px; border-radius: 50%; background: rgba(255,255,255,.07); }
+.slide .banner-img,.slide .banner-shade { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; pointer-events:none }
+.slide .banner-shade { background:linear-gradient(transparent,rgba(12,5,10,.76)) }
+.slide.with-img::before,.slide.with-img::after { display:none }
+.slide b, .slide em { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere }
+.slide em { -webkit-line-clamp:1 }
 .slide small { align-self: flex-start; font-size: 10px; background: rgba(255,255,255,.2); padding: 2px 8px; border-radius: 999px; margin-bottom: 8px; position: relative; }
 .slide b { font-size: 16px; line-height: 1.45; position: relative; max-width: 94%; }
 .slide em { font-style: normal; font-size: 11px; opacity: .8; margin-top: 8px; position: relative; }
@@ -496,6 +501,7 @@ button.file[data-act="preview"]:has(img) { padding:5px; }
 <script src="utils/detail-path.js"></script>
 <script src="utils/attachment-names.js"></script>
 <script src="utils/home-backgrounds.js"></script>
+<script src="utils/display-content.js"></script>
 <script>window.ITW_LOGO = "images/itw-logo.png";</script>
 <script>window.module = {};</script>
 <script src="utils/catalog.js"></script>
@@ -1215,11 +1221,61 @@ const mediaFileIds = [
       return false;
     }
   }   
-  const BANNERS = [
+  const DEFAULT_BANNERS = [
     { title: '新品发布｜Devcon 高性能修补剂', sub: '金属修复 · 耐磨防护 · 快速固化', bg: 'linear-gradient(120deg,#5e0022 0%,#8A1538 55%,#b3264f 100%)' },
     { title: '行业方案｜风电叶片维修全流程', sub: '从现场检测到修复验收', bg: 'linear-gradient(120deg,#2b1d24 0%,#5b1830 55%,#8A1538 100%)' },
     { title: '活动专题｜2026 技术交流会报名中', sub: '11月18日 · 苏州', bg: 'linear-gradient(120deg,#6c0a2c 0%,#a8325e 60%,#c75a7c 100%)', custom: 'event2026' }
   ];
+  let BANNERS = DEFAULT_BANNERS, profiles = new Map();
+  const contentState = { banners:'正在读取轮播图…', brands:'正在读取品牌资料…' };
+  const contentRequests = { banners:0, brands:0 };
+  async function syncDisplay(content) {
+    const request = ++contentRequests[content];
+    const isBanner = content === 'banners';
+    let ok = false;
+    try {
+      const data = await window.itwDisplay.load(connectCloudBase(), content);
+      if (request !== contentRequests[content]) return false;
+      if (isBanner) {
+        BANNERS = window.itwDisplay.withStyle(data, DEFAULT_BANNERS);
+        S.banner = 0;
+        contentState.banners = 'CloudBase · ' + data.length + ' 张轮播 · 已配置图片 ' + data.filter(b=>b.imageConfigured).length + ' 张';
+      } else {
+        profiles = data;
+        contentState.brands = 'CloudBase · ' + data.size + ' 条品牌资料';
+      }
+      ok = true;
+    } catch (_) {
+      if (request !== contentRequests[content]) return false;
+      contentState[content] = '未能更新云端内容，显示上次或本地版本';
+    }
+    if (cur().page === (isBanner ? 'index' : 'products') && !cur().ps?.kw) render();
+    return ok;
+  }
+  function bannerHtml() {
+    if (!BANNERS.length) return '';
+    const slides = BANNERS.map((b,i) => {
+      const action = BANNERS === DEFAULT_BANNERS
+        ? b.custom ? `data-go="custom" data-q='{"id":"event2026"}'` : 'data-act="article" data-t="' + esc(b.title) + '"'
+        : b.link ? 'data-act="banner" data-i="' + i + '"' : '';
+      const tag = BANNERS === DEFAULT_BANNERS ? (b.custom ? '活动专题' : '公众号推文') : b.tag;
+      const photo = b.image ? `<img class="banner-img" src="${esc(b.image)}" alt="">${b.title || b.sub ? '<span class="banner-shade"></span>' : ''}` : '';
+      return `<div class="slide${photo ? ' with-img' : ''}" style="background:${b.bg}" ${action}>${photo}${tag ? '<small>'+esc(tag)+'</small>' : ''}${b.title ? '<b>'+esc(b.title)+'</b>' : ''}${b.sub ? '<em>'+esc(b.sub)+(action ? ' ›' : '')+'</em>' : ''}</div>`;
+    });
+    return `<div class="banner"><div class="slides" style="transform:translateX(-${S.banner * 100}%)">${slides.join('')}</div><div class="dots">${BANNERS.length > 1 ? BANNERS.map((_, i) => `<i class="${i === S.banner ? 'on' : ''}"></i>`).join('') : ''}</div></div>`;
+  }
+  document.addEventListener('error', e => {
+    const img = e.target;
+    if (img.classList?.contains?.('banner-img')) {
+      img.hidden = true;
+      if (bannerCheck && $('banner-check')) $('banner-check').textContent = contentState.banners + ' · 图片加载失败';
+    }
+    if (img.classList?.contains?.('blogo')) {
+      if (img.dataset.fallback) { const url=img.dataset.fallback; delete img.dataset.fallback; img.src=url; }
+      else img.hidden=true;
+      if (brandCheck && $('brand-check')) $('brand-check').textContent=contentState.brands+' · 图片加载失败';
+    }
+  },true);
   // 线性图标（与小程序 images/icons/*.svg 相同）
   const ICON = {
     apps: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
@@ -1288,6 +1344,8 @@ const mediaFileIds = [
     new URLSearchParams(window.location.search);
 
   let searchStatus = '';
+  const bannerCheck = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'banners';
+  const brandCheck = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'brands';
   const homeDemo = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'home';
   const homeDefaults = new Map(homeConfig.HOME.modules.map(m => [m.key, m]));
   let homeStatus = '正在读取 CloudBase 首页模块…';
@@ -1470,7 +1528,7 @@ const mediaFileIds = [
         const MODS = homeConfig.homeModules();
         const guest = S.user.role === 'guest';
         const badge = k => k === 'apps' ? '<span class="mbadge">可预览</span>' : k === 'mall' ? '<span class="mbadge ext">外部商城</span>' : (k === 'event' || (k === 'faq' && !guest)) ? '<span class="mbadge new">新增示例</span>' : guest ? `<span class="mbadge">${svg('lock')}注册</span>` : '';
-        return `<div class="banner"><div class="slides" style="transform:translateX(-${S.banner * 100}%)">${BANNERS.map(b => `<div class="slide" style="background:${b.bg}" ${b.custom ? `data-go="custom" data-q='{"id":"${b.custom}"}'` : `data-act="article" data-t="${esc(b.title)}"`}><small>${b.custom ? '活动专题' : '公众号推文'}</small><b>${esc(b.title)}</b><em>${esc(b.sub)} ›</em></div>`).join('')}</div><div class="dots">${BANNERS.map((_, i) => `<i class="${i === S.banner ? 'on' : ''}"></i>`).join('')}</div></div>
+        return `${bannerHtml()}${bannerCheck ? '<div id="banner-check" class="home-check">'+esc(contentState.banners)+'</div>' : ''}
           ${guest ? `<div class="notice" data-go="register" data-q='{"role":"member"}'><span>注册会员，解锁全部专属服务</span><b>去注册</b></div>` : ''}
           ${homeDemo ? '<div id="home-check" class="home-check" role="status"></div>' : ''}
           <div class="mods">${MODS.map(m => `<div class="mod${m.backgroundImage ? ' has-photo' : ''}" style="--c:${esc(m.color)};--tint:${esc(m.tint)};background:${esc(m.background || '#fff')}" data-act="module" data-k="${esc(m.key)}">${m.backgroundImage ? `<img class="module-bg" data-name="${esc(m.name)}" src="${esc(m.backgroundImage)}" alt=""><div class="module-shade"></div>` : ''}<div class="mi">${svg(m.icon) || ''}</div><div class="mn">${esc(m.name)}</div><div class="ms">${esc(m.sub)}</div>${badge(m.key)}</div>`).join('')}</div>`;
@@ -1582,7 +1640,7 @@ const mediaFileIds = [
     products: { title: '产品库', ppt: '7', access: 'registered', tab: true, vis: () => can('registered') ? ['all', '所有用户可见'] : ['no', '无权限用户的进入界面'],
       init: q => ({ ...productPosition(q.brand,q.brandName,q.series), kw: '', open: false }),
       list(st) {
-        const b = BRANDS[st.brand] || {}, all = PRODUCTS.filter(p => p.brand === b.id);
+        const b = window.itwDisplay.profile(BRANDS[st.brand] || {}, profiles), all = PRODUCTS.filter(p => p.brand === b.id);
         const series = [...new Set(all.map(p => p.series).filter(Boolean))];
         return { b, series, list: all.filter(p => !series.length || p.series === series[st.cat]) };
       },
@@ -1599,8 +1657,9 @@ const mediaFileIds = [
           return `<div style="padding:0 16px 110px"><div class="mut" style="margin-bottom:8px">“${esc(st.kw)}” 共 ${r.length} 个产品</div><div class="g2">${r.slice(0, 40).map(p => tile(p, p.brandName + ' · ' + p.series)).join('')}</div>${r.length > 40 ? '<p class="mut" style="text-align:center">仅显示前 40 个，请输入更具体的关键词</p>' : ''}</div>`;
         }
         const { b, series, list } = this.list(st);
-        const logo = b.logo ? `<img class="blogo" src="${b.logo}" alt="${esc(b.name)}">` : `<div class="blogo ph">${esc(b.name)}</div>`;
-        const card = `<div class="card cp tap bcard" data-act="bintro">${'<div style="display:flex;align-items:center;gap:10px">' + logo + `<div><div style="font-weight:600">${esc(b.name)} ${esc(b.cn)}</div></div></div>`}
+        const logo = b.logo ? `<img class="blogo" data-fallback="${esc(b.remoteLogo ? b.originalLogo : '')}" src="${esc(b.logo)}" alt="${esc(b.name)}">` : `<div class="blogo ph">${esc(b.name)}</div>`;
+        const check = brandCheck ? '<div id="brand-check" class="home-check">'+esc(contentState.brands)+(b.remoteProfile ? ' · '+esc(b.name)+' 已匹配'+(b.remoteLogo ? ' · 云端图片' : b.imageConfigured ? ' · 图片解析失败' : ' · 沿用原图') : ' · 沿用原资料')+'</div>' : '';
+        const card = check + `<div class="card cp tap bcard" data-act="bintro">${'<div style="display:flex;align-items:center;gap:10px">' + logo + `<div><div style="font-weight:600">${esc(b.name)} ${esc(b.cn)}</div></div></div>`}
           ${b.intro ? `<div class="bintro ${st.open ? 'open' : ''}">${esc(b.intro)}</div><div class="more">${st.open ? '收起' : '展开品牌介绍'}</div>` : '<div class="mut" style="margin-top:8px">品牌介绍待补充</div>'}</div>`;
         return `<div class="inav-body"><div class="left bleft">${BRANDS.map((x, i) => `<div class="ind brand ${i === st.brand ? 'on' : ''}" data-act="brand" data-i="${i}"><div>${esc(x.name)}${x.cn ? `<small>${esc(x.cn)}</small>` : ''}</div></div>`).join('')}</div><div class="bright"><div class="inav-top"><div class="subs">${series.length ? series.map((c, i) => `<div class="sub ${i === st.cat ? 'on' : ''}" data-act="cat" data-i="${i}">${esc(c)}</div>`).join('') : '<div class="sub mut">暂无产品</div>'}</div></div><div class="main">${card}<div class="g2">${list.map(p => tile(p, p.series + ' · ' + p.skus.length + ' 个规格')).join('')}</div></div></div></div>`;
       } },
@@ -2142,6 +2201,13 @@ const mediaFileIds = [
         if(link.url&&/^https?:\/\//.test(link.url))return window.open(link.url,'_blank','noopener,noreferrer');
         return toast('此入口暂未开放');
       }
+      case 'banner': {
+        const link = BANNERS[Number(d.i)]?.link;
+        if (!link) return;
+        if (link.type === 'custom') return go('custom',{id:link.id});
+        if (link.type === 'tab' || link.type === 'page') return go(link.url.split('/').pop());
+        return window.open(link.url, '_blank', 'noopener,noreferrer');
+      }
       case 'article': return go('webview', { t: d.t });
       case 'preview':
         if (!d.url) return toast('附件暂不可用');
@@ -2337,9 +2403,9 @@ const mediaFileIds = [
   });
 
   let swipeStart=null,swipeAt=0;
-  document.addEventListener('pointerdown',e=>{if(e.target.closest('.banner'))swipeStart={x:e.clientX,y:e.clientY};});
+  document.addEventListener('pointerdown',e=>{if(BANNERS.length>1 && e.target.closest('.banner'))swipeStart={x:e.clientX,y:e.clientY};});
   document.addEventListener('pointerup',e=>{
-    if(!swipeStart)return;const dx=e.clientX-swipeStart.x,dy=e.clientY-swipeStart.y;swipeStart=null;
+    if(!swipeStart || BANNERS.length<2){swipeStart=null;return;}const dx=e.clientX-swipeStart.x,dy=e.clientY-swipeStart.y;swipeStart=null;
     if(Math.abs(dx)<40||Math.abs(dx)<Math.abs(dy))return;
     swipeAt=Date.now();S.banner=(S.banner+(dx<0?1:-1)+BANNERS.length)%BANNERS.length;
     const slide=document.querySelector('.slides');if(slide)slide.style.transform=`translateX(-${S.banner*100}%)`;
@@ -2349,7 +2415,7 @@ const mediaFileIds = [
   document.addEventListener('click',e=>{if(e.target.closest('.banner')&&Date.now()-swipeAt<350){e.preventDefault();e.stopImmediatePropagation();}},true);
   document.addEventListener('error',e=>{if(e.target.tagName==='VIDEO'){const p=e.target.parentElement;if(!p.querySelector('.video-error'))p.insertAdjacentHTML('beforeend','<div class="cp video-error">视频暂时无法播放，请稍后重试</div>');}},true);
   setInterval(() => {
-    if (cur().page !== 'index' || S.lock || S.overlay || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (BANNERS.length < 2 || cur().page !== 'index' || S.lock || S.overlay || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     S.banner = (S.banner + 1) % BANNERS.length;
     const sl = document.querySelector('.slides'); if (!sl) return;
     sl.style.transform = `translateX(-${S.banner * 100}%)`;
@@ -2617,7 +2683,9 @@ const mediaFileIds = [
       }
       return ok;
     });
-    const [apps, products, home] = await Promise.all([catalog, syncProductsFromCloudBase(), syncHomeModules()]);
+    const [apps, products, home, banners, brands] = await Promise.all([
+      catalog, syncProductsFromCloudBase(), syncHomeModules(), syncDisplay('banners'), syncDisplay('brands')
+    ]);
     const sampleLink = searchDemo ? '<br><a style="display:inline-block;padding:12px 0;color:#8a1538" href="?demo=1&amp;role=certified&amp;check=links&amp;sample=1&amp;' + demoQuery + '">' + (demoApplication ? '用样例查看排序' : '用样例测试搜索') + '（非实时数据）</a>' : '';
     updateSearchStatus(apps && products ? '' : '云端数据未完整加载，关联结果可能不全。请点右上角刷新。' + sampleLink);
     if (backDemo && cur().pendingBackDemo) {
@@ -2629,11 +2697,13 @@ const mediaFileIds = [
         go('app-detail',{id:item.id});
       }
     } else if (apps && products) openDemoApplication();
+    if (bannerCheck && cur().page === 'index') return banners;
+    if (brandCheck && cur().page === 'products') return brands;
     if (homeDemo && cur().page === 'index') return home;
     return (checkingAudio || checkingAttachments) ? apps : apps && products;
   }
 
-  S.stack = [frame(appsDemo ? 'apps' : 'index')];
+  S.stack = [brandCheck ? frame('products',{brand:'devcon'}) : frame(appsDemo ? 'apps' : 'index')];
   // 仅在验收链接中手动选择样例后使用。与线上记录隔离，沿用同一个搜索引擎和详情页。
   if (sampleMode) {
     const ind = INDUSTRIES.find(i => i.id === 'traffic');

@@ -2,11 +2,12 @@ const auth = require('../../utils/auth')
 const cms = require('../../utils/cms')
 const link = require('../../utils/link')
 
-// Banner 仍使用本地配置；首页模块优先读取 CloudBase，失败时自动保留本地配置。
+const display = require('../../utils/display-content')
 Page({
   data: { banners: [], modules: [], role: 'guest', lock: null },
 
   onShow() {
+    const request = this.displayRequest = {}
     const role = auth.getUser().role
     const applyModules = modules => {
       this.setData({
@@ -19,11 +20,16 @@ Page({
     // 先立即显示本地兜底数据，避免网络请求期间首页空白。
     this.setData({
       role, lock: null,
-      banners: cms.HOME.banners,
+      banners: this.savedBanners || cms.HOME.banners,
       modules: []
     })
 
     applyModules(cms.homeModules())
+    display.load(wx.cloud, 'banners').then(rows => {
+      if (this.displayRequest !== request) return
+      this.savedBanners = display.withStyle(rows, cms.HOME.banners)
+      this.setData({banners:this.savedBanners})
+    }).catch(() => console.warn('轮播图未能更新'))
 
     // 每次回到首页都重新读取后台，便于运营修改后立即验证。
     cms.loadHomeModules()
@@ -33,6 +39,12 @@ Page({
       })
   },
 
+  onHide() { this.displayRequest = null },
+  onUnload() { this.displayRequest = null },
+  onBannerError(e) {
+    const { i, src } = e.currentTarget.dataset
+    if (this.data.banners[i]?.image === src) this.setData({ ['banners['+i+'].image']: '' })
+  },
   onBackgroundError(e) {
     const { i, src } = e.currentTarget.dataset
     if (this.data.modules[i]?.backgroundImage === src) {
@@ -40,7 +52,7 @@ Page({
     }
   },
 
-  onBanner(e) { link.open(this.data.banners[e.currentTarget.dataset.i].link) },
+  onBanner(e) { link.open(this.data.banners[e.currentTarget.dataset.i]?.link) },
 
   onModule(e) {
     const m = this.data.modules[e.currentTarget.dataset.i]

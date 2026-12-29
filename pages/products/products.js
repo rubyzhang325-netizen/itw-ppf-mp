@@ -1,3 +1,4 @@
+const display = require('../../utils/display-content')
 const auth = require('../../utils/auth')
 const mock = require('../../utils/mock')
 const catalogLinks = require('../../utils/catalog-links')
@@ -15,6 +16,13 @@ Page({
     this.pickBrand(i)
   },
   onShow() {
+    const request = this.profileRequest = {}
+    display.load(wx.cloud, 'brands').then(profiles => {
+      if (request !== this.profileRequest) return
+      this.profiles = profiles
+      const selected = this.data.brands[this.data.brandIndex]
+      if (selected) this.setData({brand:display.profile(selected, profiles)})
+    }).catch(() => console.warn('品牌资料未能更新'))
     const target = require('../../utils/tab-target').take('products')
     this.setData({ lock: auth.lockFor('registered') })
     if (this.cloudRows && (!this.cloudBrand || this.data.lock)) {
@@ -68,11 +76,17 @@ Page({
     this.cloudBrand = i === this.cloudRows?.index ? this.data.brands[i].name : ''
     this.pickBrand(i)
   },
+  onLogoError(e) {
+    const current = this.data.brand
+    if (current?.logo === e.currentTarget.dataset.src) {
+      this.setData({'brand.logo': current.remoteLogo ? current.originalLogo : '', 'brand.remoteLogo': false})
+    }
+  },
   onSeries(e) { this.setData({ seriesIndex: e.currentTarget.dataset.i }); this.refresh() },
   toggleIntro() { this.setData({ introOpen: !this.data.introOpen }) },
 
   pickBrand(i, selectedSeries) {
-    const brand = this.data.brands[i]
+    const brand = display.profile(this.data.brands[i], this.profiles)
     const all = this.cloudRows?.index === i ? this.cloudRows.rows : mock.PRODUCTS.filter(p => p.brand === brand.id)
     const series = all.length ? Array.from(new Set(all.map(p => p.series).filter(Boolean))) : []
     this.setData({ brandIndex: i, brand, series, seriesIndex: Math.max(0,series.indexOf(selectedSeries)), introOpen: false })
@@ -94,8 +108,8 @@ Page({
     this.setData({ keyword, total: all.length, results: all.slice(0, 40) })
   },
 
-  onHide() { this.catalogRequest = null },
-  onUnload() { this.catalogRequest = null },
+  onHide() { this.catalogRequest = null; this.profileRequest = null },
+  onUnload() { this.catalogRequest = null; this.profileRequest = null },
   toDetail(e) {
     const {id, url} = e.currentTarget.dataset
     wx.navigateTo({ url: url || '/pages/product-detail/product-detail?id=' + id })

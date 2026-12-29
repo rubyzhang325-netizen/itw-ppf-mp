@@ -1,12 +1,16 @@
 <view class="{{lock ? 'blurred' : ''}}">
-  <swiper class="banner" indicator-dots autoplay circular interval="4000"
+  <swiper class="banner" wx:if="{{banners.length}}" indicator-dots="{{banners.length > 1}}" autoplay="{{banners.length > 1}}" circular="{{banners.length > 1}}" interval="4000"
     indicator-color="rgba(255,255,255,.45)" indicator-active-color="#fff">
     <swiper-item wx:for="{{banners}}" wx:key="id">
       <view class="slide" style="background: {{item.bg}}" bindtap="onBanner" data-i="{{index}}">
-        <view class="deco1"></view><view class="deco2"></view>
-        <text class="slide-tag">{{item.link.type === 'article' ? '公众号推文' : '活动专题'}}</text>
-        <text class="slide-title">{{item.title}}</text>
-        <text class="slide-sub">{{item.sub}} ›</text>
+        <block wx:if="{{item.image}}">
+          <image class="banner-img" mode="aspectFill" src="{{item.image}}" binderror="onBannerError" data-i="{{index}}" data-src="{{item.image}}" />
+          <view class="banner-shade" wx:if="{{item.title || item.sub}}"></view>
+        </block>
+        <block wx:else><view class="deco1"></view><view class="deco2"></view></block>
+        <text wx:if="{{item.tag || (item.link && (item.link.type === 'article' || item.link.type === 'custom'))}}" class="slide-tag">{{item.tag || (item.link.type === 'article' ? '公众号推文' : '活动专题')}}</text>
+        <text wx:if="{{item.title}}" class="slide-title">{{item.title}}</text>
+        <text wx:if="{{item.sub}}" class="slide-sub">{{item.sub}}{{item.link ? ' ›' : ''}}</text>
       </view>
     </swiper-item>
   </swiper>

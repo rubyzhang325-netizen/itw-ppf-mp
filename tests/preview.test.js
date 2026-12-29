@@ -7,10 +7,10 @@ function loadPreview(search=''){
  const context=vm.createContext({document,console,URLSearchParams,location:{search},setInterval(){},setTimeout(){},clearTimeout(){},matchMedia:()=>({matches:false})});context.window=context
  const html=fs.readFileSync(require('node:path').join(__dirname,'../preview.html'),'utf8')
  const scripts=[...html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(([,attrs,body])=>{
-  const local=attrs?.match(/src="(utils\/(?:detail-path|attachment-names|home-backgrounds|catalog)\.js)"/)
+  const local=attrs?.match(/src="(utils\/(?:detail-path|attachment-names|home-backgrounds|display-content|catalog)\.js)"/)
   return local ? fs.readFileSync(require('node:path').join(__dirname,'..',local[1]),'utf8') : body
  })
- for(let code of scripts){code=code.replace('  syncCatalog();\n})();','  window.testAPI={PAGES,S,APPS,PRODUCTS,INDUSTRIES,go,frame,marketSingleHtml,marketMultiHtml,saveDraft,restoreDraft,syncCatalog,syncHomeModules,syncIndustriesFromCloudBase,syncProductsFromCloudBase};\n})();');vm.runInContext(code,context)}
+ for(let code of scripts){code=code.replace('  syncCatalog();\n})();','  window.testAPI={PAGES,S,APPS,PRODUCTS,INDUSTRIES,go,frame,marketSingleHtml,marketMultiHtml,saveDraft,restoreDraft,syncCatalog,syncDisplay,syncHomeModules,syncIndustriesFromCloudBase,syncProductsFromCloudBase};\n})();');vm.runInContext(code,context)}
  return {context,api:context.testAPI,elements,events}
 }
 test('all preview page render functions execute across four roles',()=>{
@@ -638,4 +638,44 @@ test('mini program uses the same upload field and preserves the access level',as
   assert.equal(m.backgroundImage,'https://test/photo')
   assert.equal(m.access,'registered')
  }finally{delete global.wx}
+})
+
+test('banner check reads only published slides in order, handles photos, clears the last slide', async()=>{
+ const {api,context,elements}=loadPreview('?demo=1&role=certified&check=banners')
+ let rows=[{title:'后面',sort:20},{title:'隐藏',visible:false},{title:'第一<图>',sort:1,linkUrl:'产品库',image:[{fileID:'cloud://file'}]}]
+ context.cloudbase={init:()=>({callFunction:async({name,data})=>{
+  assert.equal(name,'getHomeModules');assert.equal(data.content,'banners')
+  return {result:{ok:true,banners:rows}}
+ },getTempFileURL:async()=>({fileList:[{fileID:'cloud://file',tempFileURL:'https://test/banner.png'}]})})}
+ assert(await api.syncDisplay('banners'))
+ const body=elements.get('body'),html=body.innerHTML
+ assert.match(html,/CloudBase · 2 张轮播/);assert.match(html,/https:\/\/test\/banner.png/)
+ assert(html.indexOf('第一&lt;图&gt;')<html.indexOf('后面'));assert(!html.includes('隐藏'))
+ assert.match(html,/data-act="banner" data-i="0"/)
+ rows=[];assert(await api.syncDisplay('banners'));assert(!body.innerHTML.includes('class="banner"'))
+})
+test('brand matching keeps product identity and series, unmapped names retain local assets',async()=>{
+ const {context,api,elements}=loadPreview('?demo=1&role=certified&check=brands')
+ context.cloudbase={init:()=>({callFunction:async({data})=>{
+  assert.equal(data.content,'brands')
+  return {result:{ok:true,brands:[{name:' DevCon ',intro:'云端中文介绍',logo:'https://test/logo.png'}]}}
+ }})}
+ assert(await api.syncDisplay('brands'))
+ const html=elements.get('body').innerHTML
+ assert.match(html,/Devcon 已匹配/);assert.match(html,/云端中文介绍/);assert.match(html,/https:\/\/test\/logo.png/)
+ const p=api.PAGES.products
+ const other=p.results({...api.S.stack[0].ps,brand:1})
+ assert(!other.includes('云端中文介绍'));assert(!other.includes('https://test/logo.png'))
+})
+test('native banner and brand data support cloud IDs and safe links',async()=>{
+ const d=require('../utils/display-content')
+ assert.equal(d.destination('javascript:alert(1)'),null)
+ assert.equal(d.destination('产品库').url,'/pages/products/products')
+ assert.equal(d.destination('应用库').type,'tab')
+ assert.equal(d.destination('成为经销商').type,'page')
+ assert.equal(d.destination('活动专题').id,'event2026')
+ assert.equal(d.destination('https://mp.weixin.qq.com/s/test').type,'article')
+ const profiles=await d.load({callFunction:async()=>({result:{ok:true,brands:[{name:'Wynn’s',logo:'cloud://abc',intro:'新介绍'}]}})},'brands')
+ const b=d.profile({id:'wynns',name:"Wynn's",logo:'local',count:5},profiles)
+ assert.equal(b.logo,'cloud://abc');assert.equal(b.intro,'新介绍');assert.equal(b.count,5)
 })

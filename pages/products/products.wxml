@@ -34,7 +34,7 @@
         <view class="main">
           <view class="card brand-card" bindtap="toggleIntro">
             <view class="brand-head">
-              <image wx:if="{{brand.logo}}" class="logo" src="{{brand.logo}}" mode="aspectFit" />
+              <image wx:if="{{brand.logo}}" class="logo" src="{{brand.logo}}" binderror="onLogoError" data-src="{{brand.logo}}" mode="aspectFit" />
               <view wx:else class="ph logo">{{brand.name}}</view>
               <view class="brand-t">
                 <view class="brand-name">{{brand.name}} <text wx:if="{{brand.cn}}">{{brand.cn}}</text></view>
