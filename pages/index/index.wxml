@@ -17,11 +17,12 @@
 
   <view class="modules">
     <view style="background: {{item.background || '#fff'}}" class="module" wx:for="{{modules}}" wx:key="key" bindtap="onModule" data-i="{{index}}">
-      <image wx:if="{{item.backgroundImage}}" class="module-bg" src="{{item.backgroundImage}}" mode="aspectFill" />
-      <view class="m-deco" style="background: {{item.tint}}"></view>
+      <image wx:if="{{item.backgroundImage}}" class="module-bg" binderror="onBackgroundError" data-i="{{index}}" data-src="{{item.backgroundImage}}" src="{{item.backgroundImage}}" mode="aspectFill" />
+      <view wx:if="{{item.backgroundImage}}" class="m-shade"></view>
+      <view wx:else class="m-deco" style="background: {{item.tint}}"></view>
       <view class="m-icon" style="background: {{item.tint}}"><image src="/images/icons/{{item.icon}}.svg" /></view>
       <view class="m-name">{{item.name}}</view>
-      <view class="m-sub">{{item.sub}}</view>
+      <view class="m-sub {{item.backgroundImage ? 'on-photo' : ''}}">{{item.sub}}</view>
       <view wx:if="{{item.locked}}" class="m-badge"><image src="/images/icons/lock.svg" />注册</view>
       <view wx:elif="{{item.badge}}" class="m-badge {{item.badgeType}}">{{item.badge}}</view>
     </view>

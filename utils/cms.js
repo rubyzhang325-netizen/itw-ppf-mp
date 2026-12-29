@@ -1,4 +1,5 @@
 const api = require('./api')
+const homeImages = require('./home-backgrounds')
 
 // 本地配置作为云函数读取失败时的安全兜底。
 // 首页模块的名称、排序、显示状态、样式和跳转由 CloudBase 后台管理。
@@ -120,14 +121,15 @@ async function loadHomeModules() {
     throw new Error('后台没有可用的首页模块')
   }
 
-  remoteHomeModules = records
+  const modules = records
     .filter(item => item && item.key && item.name)
     .map(normalizeRemoteModule)
 
-  if (!remoteHomeModules.length) {
+  if (!modules.length) {
     throw new Error('后台首页模块数据格式无效')
   }
 
+  remoteHomeModules = await homeImages.resolve(modules, options => wx.cloud.getTempFileURL(options), true)
   return homeModules()
 }
 

@@ -33,6 +33,13 @@ Page({
       })
   },
 
+  onBackgroundError(e) {
+    const { i, src } = e.currentTarget.dataset
+    if (this.data.modules[i]?.backgroundImage === src) {
+      this.setData({ ['modules[' + i + '].backgroundImage']: '' })
+    }
+  },
+
   onBanner(e) { link.open(this.data.banners[e.currentTarget.dataset.i].link) },
 
   onModule(e) {

@@ -7,10 +7,10 @@ function loadPreview(search=''){
  const context=vm.createContext({document,console,URLSearchParams,location:{search},setInterval(){},setTimeout(){},clearTimeout(){},matchMedia:()=>({matches:false})});context.window=context
  const html=fs.readFileSync(require('node:path').join(__dirname,'../preview.html'),'utf8')
  const scripts=[...html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(([,attrs,body])=>{
-  const local=attrs?.match(/src="(utils\/(?:detail-path|attachment-names|catalog)\.js)"/)
+  const local=attrs?.match(/src="(utils\/(?:detail-path|attachment-names|home-backgrounds|catalog)\.js)"/)
   return local ? fs.readFileSync(require('node:path').join(__dirname,'..',local[1]),'utf8') : body
  })
- for(let code of scripts){code=code.replace('  syncCatalog();\n})();','  window.testAPI={PAGES,S,APPS,PRODUCTS,INDUSTRIES,go,frame,marketSingleHtml,marketMultiHtml,saveDraft,restoreDraft,syncCatalog,syncIndustriesFromCloudBase,syncProductsFromCloudBase};\n})();');vm.runInContext(code,context)}
+ for(let code of scripts){code=code.replace('  syncCatalog();\n})();','  window.testAPI={PAGES,S,APPS,PRODUCTS,INDUSTRIES,go,frame,marketSingleHtml,marketMultiHtml,saveDraft,restoreDraft,syncCatalog,syncHomeModules,syncIndustriesFromCloudBase,syncProductsFromCloudBase};\n})();');vm.runInContext(code,context)}
  return {context,api:context.testAPI,elements,events}
 }
 test('all preview page render functions execute across four roles',()=>{
@@ -572,4 +572,70 @@ test('native and legacy mobile dealer pages omit the policy and retain the submi
   assert.doesNotMatch(page,/经销商政策|支持政策与考核要求/)
   assert.match(page,/成为经销商申请[\s\S]*提交申请/)
  }
+})
+
+test('home reads live uploads independently of product queries, then clears a removed photo',async()=>{
+ const {api,context,elements}=loadPreview('?demo=1&role=certified&check=home')
+ let file='cloud://bucket/photo.jpg'
+ const client={
+  callFunction:async({name})=>{
+   assert.equal(name,'getHomeModules')
+   return {result:JSON.stringify({ok:true,modules:[
+    {key:'apps',name:'应用库',backgroundImageFile:file && [{fileID:file}],sort:1},
+    {key:'products',name:'产品库',backgroundImageFile:'',sort:2},
+    {key:'hidden',name:'隐藏',backgroundImageFile:'cloud://bucket/hidden',visible:false}
+   ]})}
+  },
+  getTempFileURL:async({fileList})=>{
+   assert.deepEqual([...fileList],[file])
+   return {fileList:[{fileID:file,tempFileURL:'https://test/a.jpg?t=1&x=2'}]}
+  }
+ }
+ context.cloudbase={init:()=>client}
+ assert(await api.syncHomeModules())
+ const body=elements.get('body')
+ assert.match(body.innerHTML,/https:\/\/test\/a.jpg\?t=1&amp;x=2/)
+ assert.equal(body.innerHTML.match(/class="module-bg"/g).length,1)
+ assert(!body.innerHTML.includes('隐藏'))
+ assert.match(elements.get('home-check').textContent,/云函数已连接 · 2 个模块/)
+ file=''
+ assert(await api.syncHomeModules())
+ assert(!body.innerHTML.includes('module-bg'))
+ assert.match(elements.get('home-check').textContent,/暂无已配置/)
+})
+test('home falls back to the live model and reports a failed read accurately',async()=>{
+ const {api,context,elements}=loadPreview('?demo=1&check=home')
+ const client={models:{home_modules:{list:async()=>({data:{records:[{name:'应用库',key:'apps',backgroundImageFile:'https://test/b.jpg'}]}})}}}
+ context.cloudbase={init:()=>client}
+ assert(await api.syncHomeModules())
+ assert.match(elements.get('home-check').textContent,/数据模型已连接/)
+ assert.match(elements.get('body').innerHTML,/https:\/\/test\/b.jpg/)
+ client.models={}
+ assert.equal(await api.syncHomeModules(),false)
+ assert.match(elements.get('home-check').textContent,/未能读取/)
+})
+test('image resolver handles legacy URLs, file arrays, partial failures and native cloud IDs',async()=>{
+ const {resolve,source}=require('../utils/home-backgrounds')
+ assert.equal(source('javascript:alert(1)'),'')
+ const a='cloud://test/a', b='cloud://test/b'
+ const list=[{backgroundImageFile:JSON.stringify([{fileId:a}]),backgroundImage:'https://test/old'},
+  {backgroundImageFile:{value:[a]}},{backgroundImageFile:b},{backgroundImage:'https://test/old'}]
+ const result=await resolve(list,async({fileList})=>{
+  assert.deepEqual(fileList,[a,b])
+  return {data:{fileList:[{fileID:b,status:-1},{fileID:a,download_url:'https://test/new'}]}}
+ })
+ assert.deepEqual(result.map(i=>i.backgroundImage),['https://test/new','https://test/new','','https://test/old'])
+ assert(result[2].imageConfigured)
+ assert.equal((await resolve(list,async()=>{throw Error('offline')},true))[0].backgroundImage,a)
+})
+test('mini program uses the same upload field and preserves the access level',async()=>{
+ const cms=require('../utils/cms')
+ global.wx={cloud:{callFunction:async()=>({result:{ok:true,modules:[
+  {key:'products',name:'产品库',access:'public',backgroundImageFile:'cloud://test/photo'}
+ ]}}),getTempFileURL:async()=>({fileList:[{fileID:'cloud://test/photo',tempFileURL:'https://test/photo'}]})}}
+ try{
+  const [m]=await cms.loadHomeModules()
+  assert.equal(m.backgroundImage,'https://test/photo')
+  assert.equal(m.access,'registered')
+ }finally{delete global.wx}
 })

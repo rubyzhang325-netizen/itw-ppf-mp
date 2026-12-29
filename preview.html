@@ -227,6 +227,10 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); fon
 .mods { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px 16px 110px; }
 .mod { background: #fff; border-radius: 14px; padding: 16px 14px 14px; position: relative; cursor: pointer; box-shadow: 0 2px 10px rgba(60,10,30,.05); border: 1px solid #f2eef0; overflow: hidden; }
 .mod::after { content: ""; position: absolute; right: -26px; bottom: -26px; width: 72px; height: 72px; border-radius: 50%; background: var(--tint); opacity: .5; }
+.mod:not(.has-photo) .module-shade, .mod.has-photo::after { display:none }
+.mod.has-photo .ms { color:#555 }
+.module-shade { position:absolute; inset:0; background:linear-gradient(180deg,rgba(255,255,255,.08) 15%,rgba(255,255,255,.88) 70%,#fff); }
+.home-check { margin:12px 16px 0; padding:10px 12px; border-radius:10px; background:#fff; font-size:13px; line-height:1.6; color:#5b1830; }
 .mod:active { transform: scale(.98); }
 .mi { width: 42px; height: 42px; border-radius: 12px; display: flex; align-items: center; justify-content: center; margin-bottom: 12px; background: var(--tint); }
 .mi svg { width: 21px; height: 21px; stroke: var(--c); }
@@ -491,6 +495,7 @@ button.file[data-act="preview"]:has(img) { padding:5px; }
 <script src="web/attachment-preview.js?v=dc6d9a49"></script>
 <script src="utils/detail-path.js"></script>
 <script src="utils/attachment-names.js"></script>
+<script src="utils/home-backgrounds.js"></script>
 <script>window.ITW_LOGO = "images/itw-logo.png";</script>
 <script>window.module = {};</script>
 <script src="utils/catalog.js"></script>
@@ -823,8 +828,7 @@ const [
   industryResult,
   categoryResult,
   applicationResult,
-  resourceResult,
-  homeFunctionResult
+  resourceResult
 ] = await Promise.all([
   listAll(cloudApp.models.industries),
   listAll(cloudApp.models.application_categories, { $master: true, industry: { _id: true } }),
@@ -879,13 +883,7 @@ const [
         records: groups.flat()
       }
     };
-  })(),
-
-  Promise.resolve().then(() => cloudApp.callFunction({
-    name: 'getHomeModules',
-    data: {},
-    parse: true
-  })).catch(error => ({ error }))
+  })()
 ]);
 
 
@@ -907,26 +905,6 @@ const resourceRecords =
   resourceResult.data?.records || [];
 
 
-      if (!homeFunctionResult.error) {
-        const homePayload = cloudFunctionPayload(homeFunctionResult);
-
-        if (homePayload.ok && Array.isArray(homePayload.modules) && homePayload.modules.length) {
-          const fixedAccess = new Map(
-            homeConfig.HOME.modules.map(item => [item.key, item.access])
-          );
-
-          homeConfig.HOME.modules = homePayload.modules.map(item => ({
-            ...item,
-            access: fixedAccess.get(item.key) || 'registered',
-            link: item.link || {}
-          }));
-        }
-      } else {
-        console.error('CloudBase home modules synchronization failed:', homeFunctionResult.error);
-      }
-
-      
-            // 兼容字符串、数组、对象和 JSON 字符串形式的媒体字段
       const mediaFileId = value => {
         if (!value) return '';
 
@@ -1310,6 +1288,83 @@ const mediaFileIds = [
     new URLSearchParams(window.location.search);
 
   let searchStatus = '';
+  const homeDemo = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'home';
+  const homeDefaults = new Map(homeConfig.HOME.modules.map(m => [m.key, m]));
+  let homeStatus = '正在读取 CloudBase 首页模块…';
+  let homeRequest = 0;
+  let homeSource = '';
+  async function fetchHomeModules(client) {
+    try {
+      const payload = cloudFunctionPayload(await client.callFunction({ name: 'getHomeModules', data: {}, parse: true }));
+      if (payload.ok && Array.isArray(payload.modules) && payload.modules.every(m => m && 'backgroundImageFile' in m)) {
+        return { source: '云函数', rows: payload.modules };
+      }
+    } catch (_) {
+      // 控制台云函数不可用时，仅通过当前访客已有的数据模型权限读取首页展示字段。
+    }
+    const result = await client.models.home_modules.list({
+      select: { key:true, name:true, visible:true, sub:true, sort:true, icon:true, color:true, tint:true,
+        background:true, backgroundImage:true, backgroundImageFile:true, badge:true, badgeType:true,
+        linkType:true, linkUrl:true, linkTargetId:true, linkAppId:true, linkPath:true, linkName:true },
+      filter: { where: { visible: { $eq: true } } }, pageSize:100, pageNumber:1, getCount:false
+    });
+    if (result.error || !Array.isArray(result.data?.records)) throw new Error('Home modules unavailable');
+    return { source: '数据模型', rows: result.data.records.map(m => ({
+      ...m, link: { type:m.linkType, url:m.linkUrl, id:m.linkTargetId, appId:m.linkAppId, path:m.linkPath, name:m.linkName }
+    })) };
+  }
+
+
+  function updateHomeStatus() {
+    if (!homeDemo || cur().page !== 'index' || !$('home-check')) return;
+    const modules = homeConfig.homeModules();
+    const configured = modules.filter(m => m.imageConfigured);
+    const images = Array.from(document.querySelectorAll('.mods .module-bg'));
+    const loaded = images.filter(img => img.complete && img.naturalWidth > 0).length;
+    const failed = configured.filter(m => !m.backgroundImage).map(m => m.name)
+      .concat(images.filter(img => img.complete && !img.naturalWidth).map(img => img.dataset.name));
+    const details = configured.length
+      ? '背景图已显示 ' + loaded + '/' + configured.length + ' 张' + (failed.length ? ' · 加载失败 ' + failed.join('、') : '')
+      : '暂无已配置的背景图';
+    $('home-check').textContent = homeStatus || 'CloudBase ' + homeSource + '已连接 · ' + modules.length + ' 个模块 · ' + details;
+  }
+
+  for (const event of ['load','error']) document.addEventListener(event, e => {
+    const img = e.target;
+    if (!img.classList?.contains?.('module-bg')) return;
+    if (event === 'error') {
+      img.hidden = true;
+      img.parentElement?.classList.remove('has-photo');
+    }
+    updateHomeStatus();
+  }, true);
+
+  async function syncHomeModules() {
+    const request = ++homeRequest;
+    homeStatus = '正在读取 CloudBase 首页模块…';
+    updateHomeStatus();
+    try {
+      const client = connectCloudBase();
+      if (!client) throw new Error('CloudBase unavailable');
+      const result = await fetchHomeModules(client);
+      const rows = result.rows.filter(m => m && m.key && m.name && m.visible !== false);
+      const modules = await window.itwHomeImages.resolve(rows, options => client.getTempFileURL(options));
+      if (request !== homeRequest) return false;
+      homeConfig.HOME.modules = modules.map(m => {
+        const local = homeDefaults.get(m.key) || {};
+        return { ...local, ...m, access: local.access || 'registered', link: m.link?.type ? m.link : local.link || {} };
+      });
+      homeSource = result.source;
+      homeStatus = '';
+    } catch (error) {
+      if (request !== homeRequest) return false;
+      homeStatus = '未能读取 CloudBase 首页，当前显示备用内容。请点右上角刷新。';
+      console.warn('CloudBase home modules synchronization failed:', error);
+    }
+    if (cur().page === 'index') render();
+    return !homeStatus;
+  }
+
   const backDemo = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'back';
   const namesDemo = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'names';
   const attachmentDemo = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'preview';
@@ -1417,7 +1472,8 @@ const mediaFileIds = [
         const badge = k => k === 'apps' ? '<span class="mbadge">可预览</span>' : k === 'mall' ? '<span class="mbadge ext">外部商城</span>' : (k === 'event' || (k === 'faq' && !guest)) ? '<span class="mbadge new">新增示例</span>' : guest ? `<span class="mbadge">${svg('lock')}注册</span>` : '';
         return `<div class="banner"><div class="slides" style="transform:translateX(-${S.banner * 100}%)">${BANNERS.map(b => `<div class="slide" style="background:${b.bg}" ${b.custom ? `data-go="custom" data-q='{"id":"${b.custom}"}'` : `data-act="article" data-t="${esc(b.title)}"`}><small>${b.custom ? '活动专题' : '公众号推文'}</small><b>${esc(b.title)}</b><em>${esc(b.sub)} ›</em></div>`).join('')}</div><div class="dots">${BANNERS.map((_, i) => `<i class="${i === S.banner ? 'on' : ''}"></i>`).join('')}</div></div>
           ${guest ? `<div class="notice" data-go="register" data-q='{"role":"member"}'><span>注册会员，解锁全部专属服务</span><b>去注册</b></div>` : ''}
-          <div class="mods">${MODS.map(m => `<div class="mod" style="--c:${esc(m.color)};--tint:${esc(m.tint)};background:${esc(m.background || '#fff')}" data-act="module" data-k="${esc(m.key)}">${m.backgroundImage ? `<img class="module-bg" src="${esc(m.backgroundImage)}" alt="">` : ''}<div class="mi">${svg(m.icon) || ''}</div><div class="mn">${esc(m.name)}</div><div class="ms">${esc(m.sub)}</div>${badge(m.key)}</div>`).join('')}</div>`;
+          ${homeDemo ? '<div id="home-check" class="home-check" role="status"></div>' : ''}
+          <div class="mods">${MODS.map(m => `<div class="mod${m.backgroundImage ? ' has-photo' : ''}" style="--c:${esc(m.color)};--tint:${esc(m.tint)};background:${esc(m.background || '#fff')}" data-act="module" data-k="${esc(m.key)}">${m.backgroundImage ? `<img class="module-bg" data-name="${esc(m.name)}" src="${esc(m.backgroundImage)}" alt=""><div class="module-shade"></div>` : ''}<div class="mi">${svg(m.icon) || ''}</div><div class="mn">${esc(m.name)}</div><div class="ms">${esc(m.sub)}</div>${badge(m.key)}</div>`).join('')}</div>`;
       } },
 
     apps: { title: '应用库', ppt: '5', access: 'public', tab: true, vis: () => ['all', '游客可浏览应用概览'],
@@ -2004,6 +2060,7 @@ const mediaFileIds = [
     const localNote = backDemo && catalogUnavailable && f.page === 'app-detail'
       ? '<div class="mut" style="padding:6px 16px;background:#fff1db;color:#754719">云端未连接，当前为本地导航示例</div>' : '';
     body.innerHTML = localNote + sampleNotice + `<div class="${teaser ? 'library-peek' : lock ? 'blurred' : ''}">${html}</div>`;
+    if (homeDemo && f.page === 'index') updateHomeStatus();
     body.scrollTop = scrollTop ? 0 : top;
     // Keep long category and brand lists aligned with the selected breadcrumb.
     for (const el of document.querySelectorAll('#body .subs .sub.on, #body .left .ind.on')) {
@@ -2560,7 +2617,7 @@ const mediaFileIds = [
       }
       return ok;
     });
-    const [apps, products] = await Promise.all([catalog, syncProductsFromCloudBase()]);
+    const [apps, products, home] = await Promise.all([catalog, syncProductsFromCloudBase(), syncHomeModules()]);
     const sampleLink = searchDemo ? '<br><a style="display:inline-block;padding:12px 0;color:#8a1538" href="?demo=1&amp;role=certified&amp;check=links&amp;sample=1&amp;' + demoQuery + '">' + (demoApplication ? '用样例查看排序' : '用样例测试搜索') + '（非实时数据）</a>' : '';
     updateSearchStatus(apps && products ? '' : '云端数据未完整加载，关联结果可能不全。请点右上角刷新。' + sampleLink);
     if (backDemo && cur().pendingBackDemo) {
@@ -2572,6 +2629,7 @@ const mediaFileIds = [
         go('app-detail',{id:item.id});
       }
     } else if (apps && products) openDemoApplication();
+    if (homeDemo && cur().page === 'index') return home;
     return (checkingAudio || checkingAttachments) ? apps : apps && products;
   }
 
