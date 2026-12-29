@@ -527,7 +527,7 @@ button.file[data-act="preview"]:has(img) { padding:5px; }
 <script src="utils/detail-path.js"></script>
 <script src="utils/attachment-names.js"></script>
 <script src="utils/home-backgrounds.js"></script>
-<script src="utils/knowledge.js?v=kb3"></script>
+<script src="utils/knowledge.js?v=kb4"></script>
 <script src="utils/display-content.js?v=brands2"></script>
 <script>window.ITW_LOGO = "images/itw-logo.png";</script>
 <script>window.module = {};</script>
@@ -1603,7 +1603,7 @@ const mediaFileIds = [
       const visual = x.cover ? `<img src="${esc(x.cover)}" alt="" style="display:block;width:100%;${company ? 'height:auto' : 'aspect-ratio:16/9;object-fit:cover'}">` :
         `<div class="ph" style="height:105px"><b>${video ? '▶ ' : ''}${x.kind}</b></div>`;
       return `<div class="tile tap" data-go="${page}" data-q='{"id":"${x.id}"}'>${visual}
-        <div class="tt">${esc(x.title)}</div><div class="ts">${company ? esc(x.summary) + (x.content.length>x.summary.length ? '…' : '') : x.kind + (x.allSubs ? ' · 行业通用' : '')}</div></div>`;
+        <div class="tt">${esc(x.title)}</div><div class="ts">${company ? esc(x.summary) + (x.content.length>x.summary.length ? '…' : '') : esc(x.caption || x.kind)}</div></div>`;
     }).join('');
   }
   function kbDetail(st,q,page,items) {
@@ -2845,7 +2845,9 @@ const mediaFileIds = [
     const section = CLIENT_PARAMS.get('type');
     if (section === 'training') S.stack.push(frame('kb-training'));
     if (section === 'company') S.stack.push(frame('kb-company'));
-    if (['video','doc'].includes(section)) S.stack.push(frame('kb-training'),frame('kb-list',{type:section}));
+    if (['video','doc'].includes(section)) S.stack.push(frame('kb-training'),frame('kb-list',{
+      type:section,industryId:CLIENT_PARAMS.get('industryId') || undefined
+    }));
   } else if (appsDemo && !sampleMode && CLIENT_PARAMS.get('app')) {
     cur().ps.openCode = CLIENT_PARAMS.get('app').trim().slice(0,100);
   }

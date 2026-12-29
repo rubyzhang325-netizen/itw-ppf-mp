@@ -10,10 +10,10 @@
         <image wx:if="{{item.cover}}" style="width:100%" class="item-img" mode="aspectFill" src="{{item.cover}}" />
         <view wx:else class="ph item-img">
           <view wx:if="{{type === 'video'}}" class="ph-play small">▶</view>
-          <text wx:else class="doc-type">{{item.docType}}</text>
+          <text wx:else class="doc-type">{{item.kind}}</text>
         </view>
         <view class="item-t">{{item.title}}</view>
-        <view class="muted item-s">{{item.kind}}{{item.allSubs ? ' · 行业通用' : ''}}</view>
+        <view class="muted item-s">{{item.caption}}</view>
       </view>
     </view>
   </industry-nav>

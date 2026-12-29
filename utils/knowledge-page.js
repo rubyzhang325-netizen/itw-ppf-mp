@@ -57,7 +57,7 @@ module.exports = function knowledgePage(view) {
       const {industries,ind,sub,industryId,subId,items}=knowledge.list(this.library,this.data.type,this.selection)
       this.selection={industryId,subId}
       this.setData({industries,indIndex:ind,subIndex:sub,
-        items:items.map(({id,title,cover,kind,allSubs})=>({id,title,cover,kind,allSubs})),
+        items:items.map(({id,title,cover,kind,caption})=>({id,title,cover,kind,caption})),
         message:items.length?'':this.data.type==='doc'?'暂无培训文档':'暂无培训视频'})
     },
     open(e) {

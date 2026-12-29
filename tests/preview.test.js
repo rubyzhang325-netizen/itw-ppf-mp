@@ -988,6 +988,38 @@ test('knowledge demo opens the published company article and training files with
  assert.match(body(),/下架/)
 })
 
+test('training deep links select general documents or videos and keep industry content separate',async()=>{
+ const resources=[
+  {id:'fluid',kind:'sheet',title:'行业单页',industryId:'i',subId:'s',file:'https://test/guide.pdf'},
+  {id:'general',kind:'manual',title:'公司通用手册',file:'https://test/book.pdf'},
+  {id:'general-video',kind:'video',title:'通用培训视频',file:'https://test/movie.mp4'}
+ ]
+ const industries=[{id:'i',name:'流体',subs:[{id:'s',name:'工业维修与保养'}]}]
+ const cloudbase={init:()=>({callFunction:async()=>({result:{ok:true,industries,resources}})})}
+ for(const type of ['doc','video']){
+  const {api,elements,events}=loadPreview('?demo=1&role=certified&tab=kb&type='+type+'&industryId=kb-general',{cloudbase})
+  await new Promise(resolve=>setImmediate(resolve))
+  const body=()=>elements.get('body').innerHTML
+  assert.match(body(),/通用资料.*全部/s)
+  assert.doesNotMatch(body(),/行业通用|行业单页/)
+  if(type==='doc'){
+   assert.match(body(),/公司通用手册/)
+   assert.doesNotMatch(body(),/通用培训视频/)
+   api.go('kb-doc',{id:'general'})
+   assert.match(body(),/通用资料.*book.pdf/s)
+   await events.click[0]({target:{closest:()=>({dataset:{act:'back'}})}})
+   await events.click[0]({target:{closest:()=>({dataset:{act:'ind',i:'0'}})}})
+   assert.match(body(),/工业维修与保养.*行业单页/s)
+   assert.doesNotMatch(body(),/公司通用手册/)
+  } else {
+   assert.match(body(),/通用培训视频/)
+   assert.doesNotMatch(body(),/公司通用手册|流体/)
+   api.go('kb-video',{id:'general-video'})
+   assert.match(body(),/通用资料.*<video[^>]+movie.mp4/s)
+  }
+ }
+})
+
 test('library cards use centered titles and pictures open as documents alongside Word files',async()=>{
  const resources=[
   {id:'p',kind:'picture',title:'培训配图',industryId:'i',subId:'s',cover:'https://test/photo.jpg'},

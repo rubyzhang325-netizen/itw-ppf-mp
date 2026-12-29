@@ -44,8 +44,8 @@ async function read(cloud, client, request={}) {
     if (!active(row)||!audience.includes(scope)||!kinds.includes(kind)||!title) continue
     const subId=ref(row,'category'), industryId=ref(row,'industry')
     const ind=industries.find(i=>i.id===industryId || (!industryId&&i.subs.some(c=>c.id===subId)))
-    const generalPicture=kind==='picture' && !industryId && !subId
-    if (!generalPicture && kind!=='company' && (!ind || (subId&&!ind.subs.some(c=>c.id===subId)))) continue
+    // Only blank references are general. Do not reclassify invalid or hidden categories.
+    if (kind!=='company' && (industryId || subId) && (!ind || (subId&&!ind.subs.some(c=>c.id===subId)))) continue
     const body=typeof row.body==='string'?row.body:''
     const cover=value(row.cover)
     const file=value(row.file) || (kind==='picture' ? cover : '')

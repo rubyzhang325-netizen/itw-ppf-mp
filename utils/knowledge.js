@@ -27,9 +27,11 @@
     for(const row of rows.sort((a,b)=>a.sort-b.sort)){
       if(!/^[a-z0-9_-]+$/i.test(row.id||'') || ids.has(row.id) || !row.title || !Object.prototype.hasOwnProperty.call(labels,row.kind)) continue
       const picture=row.kind==='picture'
+      const file=https(row.file) || (picture ? https(row.cover) : '')
+      const general=row.kind!=='company' && !row.industryId && !row.subId
       let ind=industries.find(i=>i.id===row.industryId)
-      if(picture && !row.industryId && !row.subId){
-        if(!https(row.file) && !https(row.cover)) continue
+      if(general){
+        if(!file) continue
         ind=data.industries.find(i=>i.id==='kb-general')
         if(!ind) {
           ind={id:'kb-general',name:'通用资料',subs:[{id:'all',name:'全部'}]}
@@ -41,10 +43,11 @@
       if(group!=='COMPANY' && (!ind || (row.subId && !sub))) continue
       const html=article(row.body)
       const content=html.replace(/<[^>]+>|&nbsp;/g,' ').replace(/\s+/g,' ').trim()
-      const file=https(row.file) || (picture ? https(row.cover) : ''), ext=(file.split(/[?#]/)[0].match(/\.([a-z0-9]{2,5})$/i)||[])[1]||''
+      const ext=(file.split(/[?#]/)[0].match(/\.([a-z0-9]{2,5})$/i)||[])[1]||''
       const kind=labels[row.kind]
+      const caption=kind+(ind && !sub && !general?' · 行业通用':'')
       ids.add(row.id)
-      data[group].push({id:row.id,title:row.title,kind,docType:kind,ind,sub,allSubs:!sub,
+      data[group].push({id:row.id,title:row.title,kind,caption,docType:kind,ind,sub,allSubs:!sub,
         html,content,summary:content.slice(0,70),file,picture,ext:ext.toLowerCase(),cover:https(row.cover)||(picture?file:''),access:'certified'})
     }
     return data
