@@ -1,5 +1,5 @@
 <view class="trail">
-  <picker wx:if="{{history.length > 1}}" range="{{history}}" value="0" bindchange="choose">
+  <picker wx:if="{{kind !== 'kb-article' && history.length > 1}}" range="{{history}}" value="0" bindchange="choose">
     <view class="history">返回到 ▾</view>
   </picker>
   <block wx:for="{{parents}}" wx:key="label">
