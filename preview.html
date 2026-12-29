@@ -2183,7 +2183,7 @@ const mediaFileIds = [
   }
 
   function historyMenu(page) {
-    if (S.stack.length < 3 || !['app-detail','product-detail','kb-video','kb-doc'].includes(page)) return '';
+    if (S.stack.length < 3 || !['app-detail','product-detail'].includes(page)) return '';
     const options = S.stack.slice(0,-1).map((f,i) => {
       const title = f.ps.fav?.title || f.q.nav || PAGES[f.page].title;
       return `<option value="${i}">${esc(title)}</option>`;
