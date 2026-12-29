@@ -562,12 +562,35 @@ function videos(item,can=()=>true) {
  urls(item.videoFileUrls||item.videoFileUrl||item.videoUrl).forEach(src=>add({src,poster:item.videoCoverUrl}))
  const seen=new Set();return rows.filter(r=>{if(seen.has(r.src))return false;seen.add(r.src);return true}).map((r,i)=>({...r,id:r.id+'-'+i}))
 }
+// Only expose a card when at least one of its possible destinations is usable.
+function resourceUrl(...sources) {
+ return urls(sources).find(url=>/^https?:\/\/[^\s/?#]+(?:[/?#]|$)/i.test(url)) || ''
+}
 function articles(item,can=()=>true) {
  const resources=(item.resources||[]).filter(r=>r.kind==='article')
  const rows=resources.length?resources:(item.articles||[])
- return rows.map(r=>typeof r==='string'?{title:r}:r).filter(r=>r&&r.visible!==false&&can(r.access)).map((r,i)=>({...r,id:r.id||'article-'+i,url:urls(r.externalUrl||r.resourceFileUrl||r.url)[0]||''}))
+ return rows.map(r=>typeof r==='string'?{title:r}:r).filter(r=>r&&r.visible!==false&&can(r.access)).map((r,i)=>({...r,id:r.id||'article-'+i,url:resourceUrl(r.externalUrl,r.resourceFileUrl,r.url)}))
 }
-function documents(item,can=()=>true) {return (item.resources||[]).filter(r=>['single_page','document','doc','pdf'].includes(r.kind)&&r.visible!==false&&can(r.access)).map((r,i)=>({...r,id:r.id||'doc-'+i,url:urls(r.resourceFileUrl||r.externalUrl||r.url)[0]||''}))}
+const isDocument=r=>['single_page','document','doc','pdf','ach'].includes(r.kind)
+function documents(item,can=()=>true) {
+ return (item.resources||[]).filter(r=>isDocument(r)&&r.visible!==false&&can(r.access))
+  .map((r,i)=>({...r,id:r.id||'doc-'+i,url:resourceUrl(r.resourceFileUrl,r.externalUrl,r.url)}))
+  .filter(r=>r.url)
+}
+function related(item,can,findDoc) {
+ // Do not substitute a demo document for a missing, hidden or restricted cloud record.
+ const local=!item.cloudId && !(item.resources||[]).some(isDocument)
+ const linked=id=>{
+  const doc=local && id && findDoc(id)
+  return !!(doc && doc.visible!==false && can(doc.access))
+ }
+ return {
+  articles:articles(item,can).filter(r=>r.url),
+  documents:documents(item,can),
+  showSinglePage:linked(item.singlePageDocId),
+  showAch:linked(item.achDocId)
+ }
+}
 // 产品主视频与正文末尾的补充视频分开配置，两个区域不重复播放同一地址。
 function productVideos(item,can=()=>true) {
  const primary=videos(item,can)
@@ -575,7 +598,7 @@ function productVideos(item,can=()=>true) {
  const additional=videos({videos:item.additionalVideos||[]},can).filter(v=>!existing.has(v.src))
  return {primary,additional}
 }
-module.exports={urls,videos,articles,documents,productVideos}
+module.exports={urls,videos,articles,documents,related,productVideos}
 
 window.ITW_FRONTEND["resources"] = module.exports; }
 { const module = {exports:{}};
@@ -1441,7 +1464,8 @@ const mediaFileIds = [
   let audioState = 'loading';
   const appsDemo = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('tab') === 'apps';
   const searchDemo = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'links';
-  const sampleMode = searchDemo && CLIENT_PARAMS.get('sample') === '1';
+  const pumpExample = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('example') === 'pump';
+  const sampleMode = pumpExample || (searchDemo && CLIENT_PARAMS.get('sample') === '1');
   const demoApplication = searchDemo && CLIENT_PARAMS.get('app')?.trim().slice(0, 100);
   const demoQuery = demoApplication ? 'app=' + encodeURIComponent(demoApplication) : 'q=1460';
   const CLIENT_ROLE =
@@ -1542,6 +1566,7 @@ const mediaFileIds = [
     apps: { title: '应用库', ppt: '5', access: 'public', tab: true, vis: () => ['all', '游客可浏览应用概览'],
       init: q => ({ ind: 0, sub: 0, industryId: q.industryId || (q.ind != null ? INDUSTRIES[+q.ind]?.id : undefined), category:q.category }),
       render(st) {
+        if (st.openCode) return `<div class="pad mut" role="status">${st.loadFailed ? '暂时无法加载应用，请点击右上角刷新。' : '正在加载应用…'}</div>`;
         if (!appIndustries.length) return '<div class="pad mut">暂无可显示的行业</div>';
         Object.assign(st, appPreview.position(appIndustries, st.industryId, st.category));
         const industry = appIndustries[st.ind];
@@ -1568,9 +1593,13 @@ const mediaFileIds = [
 
     'app-detail': { title: '应用库', ppt: '5–6', vis: () => can('certified') ? ['ok', '完整应用详情'] : ['all', '公开摘要预览'],
       previewGate:true,
-      access: q => (byId(APPS, q.id) || APPS[0]).access,
+      access: q => (q.id ? byId(APPS, q.id) : APPS[0])?.access,
       render(st, q) {
-        const a = byId(APPS, q.id) || APPS[0];
+        const a = q.id ? byId(APPS, q.id) : APPS[0];
+        if (!a) {
+          st.fav = st.consult = st.parents = null;
+          return '<div class="pad mut">该应用已下架或不存在</div>';
+        }
         const crumb = [a.ind.name, a.sub.name, a.name].join(' > ');
         if(!can(a.access)){
           const gate=appPreview.gate(S.user,a.access);
@@ -1578,58 +1607,36 @@ const mediaFileIds = [
           return `${trail(st, 'app-detail', a, a.name)}<div class="pad"><div class="preview-gate"><div class="card ph app-main-media${cover ? ' has-image' : ''}">${cover?`<img class="media-img" src="${esc(cover)}" alt="${esc(a.name)}">`:'应用图示'}</div><div class="teaser-copy"><div class="preview-title">${esc(a.name)}</div><div class="preview-fade"><p>${esc(appPreview.summary(a,a.sub.name))}</p><p>${esc(a.sub.desc||('探索'+a.sub.name+'领域的应用选型与相关资料。'))}</p></div></div><div class="gate-content"><div class="gate-note">${esc(gate.text)}</div><button class="btnp" data-go="${gate.page||'register'}" ${gate.role?`data-q='{"role":"${gate.role}"}'`:''}>${esc(gate.button)}</button><button class="gate-back" data-go="apps">返回应用库</button></div></div></div>`;
         }
 
-        const resources = (a.resources || []).filter(resource => resource.visible !== false && can(resource.access));
-        const articleHtml = media.articles(a,can).map(resource => `<div class="art" data-act="resource" data-url="${esc(resource.url)}"><div class="ph">${resource.coverImageUrl ? `<img class="media-img" src="${esc(resource.coverImageUrl)}" alt="${esc(resource.title)}" loading="lazy">` : '推文封面'}</div><div>${esc(resource.title)}</div></div>`).join('');
-
-        const appVideos = media.videos({...a,resources},can);
+        const {articles, documents, showSinglePage, showAch} = media.related(a, can, id => byId(DOCS, id));
+        const articleHtml = articles.map(resource => {
+          const title = esc(resource.title || '查看推文');
+          const image = resource.coverImageUrl
+            ? `<div class="ph"><img class="media-img" src="${esc(resource.coverImageUrl)}" alt="" loading="lazy"></div>` : '';
+          return `<div class="art" data-act="resource" data-url="${esc(resource.url)}">${image}<div>${title}</div></div>`;
+        }).join('');
+        const appVideos = media.videos(a,can);
         const { imagesHtml, videosHtml, filesHtml } = attachmentCards(a);
-        const fileResources = resources.filter(
-          resource =>
-            ['single_page','document','doc','pdf','ach'].includes(resource.kind)
-        );
-
-        const fileHtml = fileResources.length
-          ? `<div class="g2">${fileResources
-              .map(
-                resource =>
-                  `<button type="button" class="file" data-act="preview" data-name="${esc(resource.title)}" data-url="${esc(
-                    media.urls(resource.resourceFileUrl)[0] || resource.externalUrl || ''
-                  )}">
-                    <span class="fico">${
-                      resource.kind === 'ach' ? 'ACH' : 'PDF'
-                    }</span>
-                    <div>${esc(resource.title)}</div>
-                    <div class="mut" style="font-weight:400">
-                      ${
-                        resource.resourceFileUrl ||
-                        resource.externalUrl
-                          ? '点击预览'
-                          : '文件待上传'
-                      }
-                    </div>
-                  </button>`
-              )
-              .join('')}</div>`
-          : a.cloudId
-            ? '<div class="card cp mut">相关资料待添加</div>'
-            : `<div class="g2">
-                <div class="file" data-go="kb-doc" data-q='{"id":"${a.singlePageDocId}"}'>
-                  <span class="fico">PDF</span>
-                  <div>单页</div>
-                  <div class="mut" style="font-weight:400">跳转专属知识库</div>
-                </div>
-                <div class="file" data-go="kb-doc" data-q='{"id":"${a.achDocId}","sales":1}'>
-                  <span class="fico">ACH</span>
-                  <div>销售用ACH源文件</div>
-                  <div class="mut" style="font-weight:400">跳转专属知识库</div>
-                </div>
-              </div>`;
+        const fileHtml = documents.map(resource => {
+          const title = esc(resource.title || '查看资料');
+          return `<button type="button" class="file" data-act="preview" data-name="${title}" data-url="${esc(resource.url)}">
+            <span class="fico">${resource.kind === 'ach' ? 'ACH' : 'PDF'}</span>
+            <div>${title}</div><div class="mut" style="font-weight:400">点击预览</div>
+          </button>`;
+        }).join('') + (showSinglePage ? `
+          <div class="file" data-go="kb-doc" data-q='{"id":"${a.singlePageDocId}"}'>
+            <span class="fico">PDF</span><div>单页</div>
+            <div class="mut" style="font-weight:400">跳转专属知识库</div>
+          </div>` : '') + (showAch ? `
+          <div class="file" data-go="kb-doc" data-q='{"id":"${a.achDocId}","sales":1}'>
+            <span class="fico">ACH</span><div>销售用ACH源文件</div>
+            <div class="mut" style="font-weight:400">跳转专属知识库</div>
+          </div>` : '');
         st.fav = { type: 'app', id: a.id, title: a.name, sub: crumb, page: 'app-detail', q };
         st.consult = 'inquiry';
         st.consultQ = { tab: 0, app: a.id };
         return `${trail(st, 'app-detail', a, a.name)}<div class="pad">
           <div class="card cp"><div style="font-size:18px;font-weight:600;margin-bottom:8px">${a.name}</div><div style="color:#555;line-height:1.7;font-size:13px">${esc(a.desc)}</div></div>
-          ${a.mainImageUrl ? `<button type="button" class="card ph app-main-media has-image" data-act="preview" data-kind="image" data-url="${esc(a.mainImageUrl)}"><img class="media-img" src="${esc(a.mainImageUrl)}" alt="${esc(a.name)}"></button>` : '<div class="card ph app-main-media">应用图示</div>'}
+          ${a.mainImageUrl ? `<button type="button" class="card ph app-main-media has-image" data-act="preview" data-kind="image" data-url="${esc(a.mainImageUrl)}"><img class="media-img" src="${esc(a.mainImageUrl)}" alt="${esc(a.name)}"></button>` : ''}
           ${relatedCloudRecord(APPS, a.targetApplication === a.cloudId ? null : a.targetApplication, 'app-detail', '相关应用')}
           ${relatedCloudRecords(applicationProducts(a), 'product-detail', '相关产品')}
           ${imagesHtml}
@@ -1638,7 +1645,7 @@ const mediaFileIds = [
           ${articleHtml ? `<div class="st">相关推文</div><div class="hscroll">${articleHtml}</div>` : ''}
           ${can(a.access)?videoHtml(appVideos,'应用视频',true):''}
 
-          <div class="st">相关资料</div>${fileHtml}
+          ${fileHtml ? `<div class="st">相关资料</div><div class="g2">${fileHtml}</div>` : ''}
         </div>`;
       }, actionBar: true },
 
@@ -2121,12 +2128,12 @@ const mediaFileIds = [
     const teaser = !S.lock && S.user.role === 'guest' && ['apps','products'].includes(f.page);
     const lock = S.lock || (teaser ? lockFor('registered') : P.previewGate ? null : pageLock);
     $('nav').classList.toggle('dark', !!P.dark); document.querySelector('.status').classList.toggle('dark', !!P.dark);
-    $('nav').innerHTML = `${S.stack.length > 1 ? '<button class="back" data-act="back" aria-label="返回">‹</button>' : ''}${historyMenu(f.page)}<span>${esc(cur().q.nav || P.title)}</span><button class="sync" data-act="sync" aria-label="刷新内容">↻</button><span class="capsule">••• | ◎</span>`;
+    $('nav').innerHTML = `${S.stack.length > 1 ? '<button class="back" data-act="back" aria-label="返回">‹</button>' : ''}${historyMenu(f.page)}<span>${esc(cur().q.nav || P.title)}</span>${pumpExample ? '' : '<button class="sync" data-act="sync" aria-label="刷新内容">↻</button>'}<span class="capsule">••• | ◎</span>`;
     const html = P.render.call(P, f.ps, f.q);
     const hasBar = P.actionBar && !!f.ps.fav && !pageLock;
     const body = $('body');
     const top = body.scrollTop;
-    const sampleNotice = sampleMode ? '<div style="padding:8px 14px;background:#fff1db;color:#764614;font-size:13px">关联样例 · 非实时数据　<a href="?demo=1&amp;role=certified&amp;check=links&amp;' + demoQuery + '" style="color:#8a1538">重试云端</a></div>' : '';
+    const sampleNotice = sampleMode && !pumpExample ? '<div style="padding:8px 14px;background:#fff1db;color:#764614;font-size:13px">关联样例 · 非实时数据　<a href="?demo=1&amp;role=certified&amp;check=links&amp;' + demoQuery + '" style="color:#8a1538">重试云端</a></div>' : '';
     const localNote = backDemo && catalogUnavailable && f.page === 'app-detail'
       ? '<div class="mut" style="padding:6px 16px;background:#fff1db;color:#754719">云端未连接，当前为本地导航示例</div>' : '';
     body.innerHTML = localNote + sampleNotice + `<div class="${teaser ? 'library-peek' : lock ? 'blurred' : ''}">${html}</div>`;
@@ -2702,9 +2709,25 @@ const mediaFileIds = [
   async function syncCatalog(status = {}) {
     if (sampleMode) return false;
     updateSearchStatus('正在读取产品和应用…');
+    const entry = cur().page === 'apps' && cur().ps.openCode ? cur() : null;
     const checkingAudio = cur().page === 'audio-check';
     const checkingAttachments = cur().page === 'attachment-check';
     const catalog = syncIndustriesFromCloudBase().then(ok => {
+      // Resolve a direct link only against the current cloud catalog. Never open a different app.
+      if (entry && cur() === entry && entry.ps.openCode) {
+        if (ok) {
+          const app = APPS.find(a => a.cloudId && a.id === entry.ps.openCode);
+          delete entry.ps.openCode;
+          if (app) {
+            entry.ps.industryId = app.ind.id;
+            entry.ps.category = app.sub;
+            go('app-detail', {id:app.id});
+          } else render();
+        } else {
+          entry.ps.loadFailed = true;
+          render();
+        }
+      }
       if (checkingAttachments) {
         attachmentState = ok ? 'ready' : 'failed';
         if (cur().page === 'attachment-check') $('attachment-demo').innerHTML = attachmentDemoHtml();
@@ -2737,7 +2760,10 @@ const mediaFileIds = [
   }
 
   S.stack = [startAtProducts ? frame('products',{brand:'devcon'}) : frame(appsDemo ? 'apps' : 'index')];
-  // 仅在验收链接中手动选择样例后使用。与线上记录隔离，沿用同一个搜索引擎和详情页。
+  if (appsDemo && !sampleMode && CLIENT_PARAMS.get('app')) {
+    cur().ps.openCode = CLIENT_PARAMS.get('app').trim().slice(0,100);
+  }
+  // 显式打开离线示例时才使用。与线上记录隔离，沿用同一个搜索引擎和详情页。
   if (sampleMode) {
     const ind = INDUSTRIES.find(i => i.id === 'traffic');
     const sub = ind.subs.find(s => s.name === '汽车电子');
@@ -2754,8 +2780,9 @@ const mediaFileIds = [
     APPS.splice(0, APPS.length, {
       id:'pump', cloudId:'pump', name:'电子油泵', ind, sub, targetProduct:'ha',
       relatedProductCodes:['epoxy','uh','ao'], access:'certified', resources:[], articles:[],
-      desc:'汽车电子 · 产品关联示例'
+      desc:'电子油泵的装配涉及壳体密封、元件固定和电路板灌封。下方可查看相关产品。'
     });
+    if (pumpExample) S.stack = [frame('apps',{industryId:ind.id,category:sub}),frame('app-detail',{id:'pump'})];
   }
   const initialQuery = demoApplication || CLIENT_PARAMS.get('q')?.trim().slice(0, 100);
   if (CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'dealer') {

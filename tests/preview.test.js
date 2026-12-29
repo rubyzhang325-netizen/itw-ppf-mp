@@ -844,3 +844,84 @@ test('native carousel buttons and swiper changes share the same current slide',t
  assert.equal(page.data.bannerIndex,0)
  page.togglePlayback();assert.equal(page.data.paused,false)
 })
+
+test('application sections follow the usable links independently and keep uploaded files after refresh',async()=>{
+ const {api,context,elements}=loadPreview('?demo=1&role=certified&tab=apps&app=wearable_sealing_protection')
+ const list=records=>({list:async()=>({data:{records}})})
+ const articles=[],documents=[]
+ const app={_id:'a',name:'穿戴密封',code:'wearable_sealing_protection',applicationCategory:'s',
+  attachmentFiles:['https://test/guide.pdf','https://test/handbook.pdf']}
+ const models={
+  industries:list([{_id:'e',code:'electronics',name:'电子'}]),
+  application_categories:list([{_id:'s',industry:'e',name:'智能手机'}]),
+  applications:list([{...app,_id:'b',name:'其他应用',code:'other'},app]),
+  application_articles:list(articles),application_documents:list(documents),
+  application_videos:list([]),application_ach:list([]),product:list([])
+ }
+ context.cloudbase={init:()=>({models,callFunction:async()=>({result:{ok:true,modules:[]}})})}
+ const refresh=async()=>{await api.syncCatalog();return elements.get('body').innerHTML}
+ const empty=await refresh()
+ assert.equal(api.S.stack.at(-1).q.id,app.code)
+ assert.match(empty,/穿戴密封[\s\S]*应用文件（2）[\s\S]*guide.pdf[\s\S]*handbook.pdf/)
+ assert.doesNotMatch(empty,/相关推文|相关资料|待添加|待上传|其他应用/)
+ articles.push({_id:'t',application:'a',title:'文章标题',externalUrl:'https://test/article'})
+ let html=await refresh()
+ assert.match(html,/相关推文[\s\S]*https:\/\/test\/article[\s\S]*文章标题/)
+ assert.doesNotMatch(html,/相关资料|待添加|推文封面/)
+ documents.push({_id:'d',application:'a',title:'文件标题',resourceFile:['https://test/a.pdf']})
+ html=await refresh()
+ assert.match(html,/相关推文[\s\S]*相关资料[\s\S]*data-act="preview"[^>]*https:\/\/test\/a.pdf/)
+ articles[0].visible=false
+ documents[0].resourceFile=[]
+ documents[0].externalUrl='https://test/external.pdf'
+ html=await refresh()
+ assert.match(html,/相关资料[\s\S]*external.pdf/)
+ assert.doesNotMatch(html,/相关推文|文章标题/)
+ documents.splice(0)
+ html=await refresh()
+ assert.doesNotMatch(html,/相关推文|相关资料|待添加|文件标题|external.pdf/)
+ assert.match(html,/应用文件（2）/)
+})
+test('empty and staff-only resources do not leave sections, disabled links or stale sample documents',()=>{
+ const {api}=loadPreview('?demo=1&role=certified')
+ const a=api.APPS[0],render=()=>api.PAGES['app-detail'].render({},{id:a.id})
+ a.resources=[
+  {kind:'article',title:'无地址',externalUrl:'  '},
+  {kind:'article',title:'内部',access:'staff',externalUrl:'https://test/staff'},
+  {kind:'document',title:'空文档',resourceFileUrl:[]},
+  {kind:'ach',title:'无效地址',externalUrl:'javascript:bad'},
+  {kind:'pdf',title:'下架',visible:false,url:'https://test/hidden.pdf'},
+  {kind:'ach',title:'内部文件',access:'staff',url:'https://test/private.pdf'}
+ ]
+ assert.doesNotMatch(render(),/相关资料|相关推文|kb-doc|空文档|无地址|下架|内部|无效地址|待添加|待上传/)
+ api.S.user.role='staff'
+ assert.match(render(),/相关推文[\s\S]*内部[\s\S]*相关资料[\s\S]*内部文件/)
+ api.S.user.role='guest'
+ assert.doesNotMatch(render(),/class="st">相关(?:资料|推文)|内部文件|private\.pdf|https:\/\/test\/staff/)
+})
+test('the customer application example shares the renderer and keeps related product navigation',()=>{
+ const {api,elements}=loadPreview('?demo=1&role=certified&example=pump')
+ const html=elements.get('body').innerHTML
+ assert.match(html,/电子油泵[\s\S]*相关产品[\s\S]*HA1460/)
+ assert.doesNotMatch(html,/相关资料|相关推文|待添加|待上传|样例|非实时|云端|测试内容/)
+ assert.equal(api.S.stack.at(-1).page,'app-detail')
+})
+test('native detail and mobile demo use the same card rules including legacy documents',()=>{
+ const media=require('../utils/resources'),can=level=>level!=='staff'
+ const lookup=id=>id==='one'?{id}:null
+ const app={singlePageDocId:'one',achDocId:'missing',articles:[{title:'缺链接'},{title:'推文',url:'https://test/post'}]}
+ const related=media.related(app,can,lookup)
+ assert.equal(related.showSinglePage,true);assert.equal(related.showAch,false)
+ assert.deepEqual(related.articles.map(a=>a.title),['推文'])
+ const read=file=>fs.readFileSync(require('node:path').join(__dirname,'..',file),'utf8')
+ for(const file of ['preview.html','itw-mobile-demo.html']){
+  const source=read(file)
+  assert(source.includes(read('utils/resources.js')))
+  assert.doesNotMatch(source,/相关资料待添加|相关推文待添加|文件待上传/)
+  assert.match(source,/articleHtml \? `<div class="st">相关推文/)
+  assert.match(source,/fileHtml \? `<div class="st">相关资料/)
+ }
+ const native=read('pages/app-detail/app-detail.wxml')
+ assert.match(native,/wx:if="{{articles.length}}">\s*<view class="section-title">相关推文/)
+ assert.match(native,/wx:if="{{documents.length \|\| showSinglePage \|\| showAch}}">\s*<view class="section-title">相关资料/)
+})
