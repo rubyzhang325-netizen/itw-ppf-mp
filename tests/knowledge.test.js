@@ -99,3 +99,13 @@ test('pictures with a cover or file are documents, videos stay separate and draf
   page.openFile()
   assert.deepEqual(shown,['https://test/banner(1).jpg'])
 })
+
+test('cached previews can read empty card slots before and after loading training pictures',()=>{
+  const rows=[{id:'p',kind:'picture',title:'公司介绍',cover:'https://test/cover.jpg'}]
+  const data=kb.normalize([],rows)
+  for(const state of [kb.empty(),data]){
+    assert.equal(state.backgrounds['公司介绍'],undefined)
+    assert.equal(state.backgrounds['产品培训'],undefined)
+  }
+  assert.equal(data.DOCS[0].id,'p')
+})

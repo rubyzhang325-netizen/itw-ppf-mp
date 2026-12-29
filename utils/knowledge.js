@@ -4,7 +4,8 @@
   else root.itwKnowledge = factory()
 })(typeof window === 'object' ? window : this, function () {
   const labels = {company:'公司介绍',video:'视频',picture:'图片',sop:'视频',vr:'视频',manual:'手册',sheet:'单页',ach:'ACH',other:'其他文档'}
-  const empty = () => ({COMPANY:[],VIDEOS:[],DOCS:[],industries:[]})
+  // Cached previews still access backgrounds[name]. Never map training pictures to it.
+  const empty = () => ({COMPANY:[],VIDEOS:[],DOCS:[],industries:[],backgrounds:{}})
   const https = value => typeof value==='string' && /^https:\/\/[a-z0-9.-]+(?::\d+)?\/[^\s"'<>\\]*$/i.test(value) ? value : ''
   const escape = s => s.replace(/[<>"']/g, c=>({'<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])
   function article(raw) {
