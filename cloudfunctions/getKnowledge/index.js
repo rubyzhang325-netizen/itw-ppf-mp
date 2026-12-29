@@ -1,6 +1,6 @@
 // Only the platform supplies the identity. The web demo may request public examples only.
 const appId = 'wxaa42ca0347bd2f04'
-const kinds = ['company','sop','vr','manual','sheet','ach','other']
+const kinds = ['company','video','picture','sop','vr','manual','sheet','ach','other']
 function value(x) {
   if (Array.isArray(x)) return value(x[0])
   if (x && typeof x === 'object') return value(x._id || x.fileID || x.fileId || x.value || x.url || x.src || x.key)
@@ -42,6 +42,15 @@ async function read(cloud, client, request={}) {
   for (const row of result.data.slice(0,size)) {
     const kind=value(row.kind), scope=value(row.audience), title=value(row.title)
     if (!active(row)||!audience.includes(scope)||!kinds.includes(kind)||!title) continue
+    // Backgrounds use the existing picture category and cover upload. They carry no article or training data.
+    if (kind==='picture') {
+      const slot = title.replace(/\s+/g,'').replace(/背景图(?:片)?$/,'')
+      const cover = value(row.cover)
+      if (cover && ['公司介绍','产品培训','视频类','文档类'].includes(slot)) {
+        resources.push({id:row._id,title:slot,kind,cover,body:'',file:'',sort:Number(row.sort)||0})
+      }
+      continue
+    }
     const subId=ref(row,'category'), industryId=ref(row,'industry')
     const ind=industries.find(i=>i.id===industryId || (!industryId&&i.subs.some(c=>c.id===subId)))
     if (kind!=='company' && (!ind || (subId&&!ind.subs.some(c=>c.id===subId)))) continue

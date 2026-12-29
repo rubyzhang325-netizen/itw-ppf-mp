@@ -1,6 +1,8 @@
 <view class="container {{lock ? 'blurred' : ''}}">
   <view class="kb" wx:for="{{entries}}" wx:key="name" bindtap="open" data-url="{{item.url}}">
-    <view class="ph kb-img">
+    <view class="ph kb-img {{backgrounds[item.name] ? 'has-cover' : ''}}">
+      <image wx:if="{{backgrounds[item.name]}}" class="kb-cover" src="{{backgrounds[item.name]}}" mode="aspectFill" />
+      <view wx:if="{{backgrounds[item.name]}}" class="kb-shade"></view>
       <view class="kb-name">{{item.name}}</view>
       <view class="kb-sub">{{item.sub}}</view>
     </view>

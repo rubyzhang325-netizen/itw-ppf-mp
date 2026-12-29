@@ -964,3 +964,20 @@ test('knowledge demo opens the published company article and training files with
  assert.doesNotMatch(body(),/ITW 公司简介/)
  assert.match(body(),/下架/)
 })
+
+test('knowledge covers only decorate their matching cards, training entries have no subtitles',async()=>{
+ const resources=['公司介绍','产品培训','视频类','文档类'].map((title,i)=>({id:'bg'+i,kind:'picture',title,cover:'https://test/cover'+i+'.jpg'}))
+ const cloudbase={init:()=>({callFunction:async()=>({result:{ok:true,industries:[],resources}})})}
+ const {api,elements,events}=loadPreview('?demo=1&role=certified&tab=kb',{cloudbase})
+ await new Promise(resolve=>setImmediate(resolve))
+ const body=()=>elements.get('body').innerHTML
+ assert.match(body(),/cover0.jpg.*?公司介绍.*?cover1.jpg.*?产品培训/s)
+ assert.doesNotMatch(body(),/cover2|cover3/)
+ api.go('kb-training')
+ assert.match(body(),/cover2.jpg.*视频类.*cover3.jpg.*文档类/s)
+ assert.doesNotMatch(body(),/kb-caption|SOP|VR视频|单页|手册|ACH|其他文档/)
+ resources.length=0
+ await events.click[0]({target:{closest:()=>({dataset:{act:'sync'}})}})
+ assert.doesNotMatch(body(),/kb-cover/)
+ assert.match(body(),/视频类.*文档类/s)
+})

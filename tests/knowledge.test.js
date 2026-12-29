@@ -65,3 +65,31 @@ test('native documents load by ID, respect the member gate and open a real downl
   await page.onShow()
   assert.equal(page.data.record,null)
 })
+test('updated video key, old videos and pictures use distinct routes; draft rows stay private',async()=>{
+  const backend=database('member'),db=backend.database(),collection=db.collection
+  const rows=['video','sop','vr','manual','sheet','ach','other'].map(kind=>({
+    _id:kind,kind,title:kind,industry:'i',audience:'demo',file:'cloud://test/product.'+(['video','sop','vr'].includes(kind)?'mp4':'pdf')
+  }))
+  const pic={_id:'p',title:'公司介绍背景图',kind:'picture',cover:'cloud://test/banner(1).jpg',audience:'demo',body:'not exposed'}
+  rows.push(pic,{...pic,_id:'q',title:'产品培训背景图',audience:'draft'},{...pic,_id:'x',title:'未知背景'})
+  db.collection=name=>{
+    const table=collection(name)
+    if(name==='kb_resources') table.get=()=>({data:rows})
+    return table
+  }
+  const result=await read({...backend,database:()=>db},{})
+  assert.doesNotMatch(JSON.stringify(result),/not exposed|未知背景|产品培训/)
+  const data=kb.normalize(result.industries,result.resources)
+  assert.deepEqual(data.backgrounds,{'公司介绍':'https://test/banner(1).jpg'})
+  assert.deepEqual(data.VIDEOS.map(x=>x.kind),['视频','视频','视频'])
+  assert.deepEqual(data.DOCS.map(x=>x.kind),['手册','单页','ACH','其他文档'])
+  assert.equal(data.COMPANY.length,0)
+  assert.ok(require('../utils/search').search(data,'公司介绍').every(g=>!g.count))
+  const page={data:{certified:true},setData(v){Object.assign(this.data,v)}}
+  global.wx={cloud:{callFunction:async()=>({result})}}
+  await kb.showBackgrounds(page)
+  assert.deepEqual(page.data.backgrounds,data.backgrounds)
+  result.resources=[]
+  await kb.showBackgrounds(page)
+  assert.deepEqual(page.data.backgrounds,{})
+})

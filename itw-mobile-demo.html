@@ -1545,7 +1545,7 @@ const mediaFileIds = [
     'kb-training': { title: '产品培训', ppt: '10、12', access: 'certified', vis: () => can('certified') ? ['ok', '有权限用户的进入界面'] : ['no', '无权限用户的进入界面'],
       render() {
         return `<div class="crumb">专属知识库 > 产品培训</div><div class="sbox tap" data-go="search"><span>⌕</span><span class="mut">搜索培训视频或文档</span></div>
-          <div class="pad" style="padding-top:4px">${[['video', '视频类', 'SOP视频 · VR视频'], ['doc', '文档类', '手册 · 单页 · ACH · 其他']].map(e => `<div class="card tap" data-go="kb-list" data-q='{"type":"${e[0]}"}'><div class="ph" style="height:150px"><div style="font-size:18px;font-weight:600;color:#5b1830">${e[1]}</div><div style="margin-top:5px">${e[2]}</div></div></div>`).join('')}</div>`;
+          <div class="pad" style="padding-top:4px">${[['video','视频类'], ['doc','文档类']].map(e => `<div class="card tap" data-go="kb-list" data-q='{"type":"${e[0]}"}'><div class="ph" style="height:150px"><div style="font-size:18px;font-weight:600;color:#5b1830">${e[1]}</div></div></div>`).join('')}</div>`;
       } },
 
     'kb-list': { title: '产品培训', ppt: '12–13', access: 'certified', vis: () => can('certified') ? ['ok', '有权限用户的进入界面'] : ['no', '无权限用户的进入界面'],
