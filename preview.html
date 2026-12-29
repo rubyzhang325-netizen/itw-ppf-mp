@@ -1260,7 +1260,7 @@ const mediaFileIds = [
     if (cur().page === (isBanner ? 'index' : 'products') && !cur().ps?.kw) render();
     if (!isBanner && cur().page === 'product-detail') {
       const logo = document.querySelector('.detail-brand-logo');
-      const p = byId(PRODUCTS, cur().q.id) || PRODUCTS[0];
+      const p = byId(PRODUCTS, cur().q.id);
       const brand = p && window.itwDisplay.profile(brandOf(p.brand) || {}, profiles);
       if (logo && brand) {
         logo.hidden = !brand.logo;
@@ -1330,11 +1330,13 @@ const mediaFileIds = [
   // 品牌与产品：ITW 的 【4国语言翻译】模版-小程序用2.xlsx（与小程序 utils/catalog.js 同一份数据）
   let catalogBrands = CATALOG.BRANDS.map(b => ({id:b.id, name:b.name, cn:b.cn, count:CATALOG.PRODUCTS.filter(p=>p.brand===b.id).length}));
   const BRANDS = catalogBrands.slice();
-  function rebuildDirectory() {
-    const selections = S.stack.filter(f=>f.page==='products').map(f=>{
+  function captureSelection() {
+    return S.stack.filter(f=>f.page==='products').map(f=>{
       const {b,series} = PAGES.products.list(f.ps);
       return [f,b.id,b.name,series[f.ps.cat]];
     });
+  }
+  function rebuildDirectory(selections = captureSelection()) {
     BRANDS.splice(0,BRANDS.length,...window.itwDisplay.directory(catalogBrands,profiles,CATALOG.BRANDS));
     for (const [f,id,name,series] of selections) Object.assign(f.ps,productPosition(id,name,series));
   }
@@ -1668,7 +1670,9 @@ const mediaFileIds = [
 
     'product-detail': { title: '产品库', ppt: '7', access: 'registered', vis: () => can('registered') ? ['all', '所有用户可见'] : ['no', '无权限用户的进入界面'],
       render(st, q) {
-        const p = byId(PRODUCTS, q.id) || PRODUCTS[0], b = window.itwDisplay.profile(brandOf(p.brand) || {}, profiles);
+        const p = byId(PRODUCTS, q.id);
+        if (!p) { st.fav = null; return '<div class="empty">暂无该产品信息</div>'; }
+        const b = window.itwDisplay.profile(brandOf(p.brand) || {name:p.brandName}, profiles);
         const crumb = [p.brandName, p.series, p.name].join(' > ');
         st.fav = { type: 'product', id: p.id, title: p.name, sub: crumb, page: 'product-detail', q };
         st.consult = 'inquiry'; st.consultQ = { tab: 0, product: p.id };
@@ -2119,7 +2123,7 @@ const mediaFileIds = [
     $('nav').classList.toggle('dark', !!P.dark); document.querySelector('.status').classList.toggle('dark', !!P.dark);
     $('nav').innerHTML = `${S.stack.length > 1 ? '<button class="back" data-act="back" aria-label="返回">‹</button>' : ''}${historyMenu(f.page)}<span>${esc(cur().q.nav || P.title)}</span><button class="sync" data-act="sync" aria-label="刷新内容">↻</button><span class="capsule">••• | ◎</span>`;
     const html = P.render.call(P, f.ps, f.q);
-    const hasBar = P.actionBar && !pageLock;
+    const hasBar = P.actionBar && !!f.ps.fav && !pageLock;
     const body = $('body');
     const top = body.scrollTop;
     const sampleNotice = sampleMode ? '<div style="padding:8px 14px;background:#fff1db;color:#764614;font-size:13px">关联样例 · 非实时数据　<a href="?demo=1&amp;role=certified&amp;check=links&amp;' + demoQuery + '" style="color:#8a1538">重试云端</a></div>' : '';
@@ -2185,19 +2189,20 @@ const mediaFileIds = [
       case 'parent': return jumpTo(f.ps.parents?.[+d.i]);
       case 'video-sound': return toggleVideoSound(t.closest('.sound-card').querySelector('video'));
       case 'sync': {
-  if (sampleMode) return toast('当前使用样例，请点「重试云端」');
-  if (t.disabled) return;
-
-  t.disabled = true;
-  toast('正在获取最新内容…');
-
-  const synced = await syncCatalog();
-
-  const syncButton = document.querySelector('.nav .sync');
-  if (syncButton) syncButton.disabled = false;
-
-  return toast(synced ? '内容已更新' : '内容暂时无法更新，请稍后重试');
-}
+        if (sampleMode) return toast('当前使用样例，请点「重试云端」');
+        if (t.disabled) return;
+        t.disabled = true;
+        toast('正在获取最新内容…');
+        const status = {};
+        const synced = await syncCatalog(status);
+        const syncButton = document.querySelector('.nav .sync');
+        if (syncButton) syncButton.disabled = false;
+        if (f !== cur()) return;
+        if (['products','product-detail'].includes(f.page) && status.products !== status.brands) {
+          return toast(status.brands ? '品牌资料已更新，产品信息暂未更新' : '产品信息已更新，品牌资料暂未更新');
+        }
+        return toast(synced ? '内容已更新' : '内容暂时无法更新，请稍后重试');
+      }
       case 'module': {
         const m=homeConfig.homeModules().find(m=>m.key===d.k);if(!m)return;
         if(!['apps','products'].includes(m.key)&&!can(m.access)){S.lock=lockFor(m.access);S.lockClosable=true;return render();}
@@ -2640,6 +2645,7 @@ const mediaFileIds = [
         })
         .sort((a, b) => a.sort - b.sort);
 
+      const previousSelection = captureSelection();
       // 只在云端查询成功后更新产品。
       // 不保留本地旧产品，确保后台删除能反映到网页。
       PRODUCTS.splice(0, PRODUCTS.length, ...normalized);
@@ -2654,12 +2660,11 @@ const mediaFileIds = [
         return { id, name:product.brandName, cn:product.brandCn,
           count:normalized.filter(p => p.brand === id).length };
       });
-      rebuildDirectory();
+      rebuildDirectory(previousSelection);
 
       // 产品加载完成后刷新当前页面
-      if (normalized.length > 0) {
-        if (cur().page !== 'audio-check') render();
-      } else {
+      if (cur().page !== 'audio-check') render();
+      if (!normalized.length) {
         console.warn('CloudBase product 当前没有可显示的产品');
       }
 
@@ -2694,7 +2699,7 @@ const mediaFileIds = [
     delete current.pendingApp;
     if (matches.length === 1) go('app-detail', { id: matches[0].id });
   }
-  async function syncCatalog() {
+  async function syncCatalog(status = {}) {
     if (sampleMode) return false;
     updateSearchStatus('正在读取产品和应用…');
     const checkingAudio = cur().page === 'audio-check';
@@ -2713,6 +2718,7 @@ const mediaFileIds = [
     const [apps, products, home, banners, brands] = await Promise.all([
       catalog, syncProductsFromCloudBase(), syncHomeModules(), syncDisplay('banners'), syncDisplay('brands')
     ]);
+    Object.assign(status, {products:!!products, brands:!!brands});
     const sampleLink = searchDemo ? '<br><a style="display:inline-block;padding:12px 0;color:#8a1538" href="?demo=1&amp;role=certified&amp;check=links&amp;sample=1&amp;' + demoQuery + '">' + (demoApplication ? '用样例查看排序' : '用样例测试搜索') + '（非实时数据）</a>' : '';
     updateSearchStatus(apps && products ? '' : '云端数据未完整加载，关联结果可能不全。请点右上角刷新。' + sampleLink);
     if (backDemo && cur().pendingBackDemo) {

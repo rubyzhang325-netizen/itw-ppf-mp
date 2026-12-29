@@ -4,7 +4,7 @@ const link = require('../../utils/link')
 
 const display = require('../../utils/display-content')
 Page({
-  data: { banners: [], modules: [], role: 'guest', lock: null },
+  data: { bannerIndex:0, paused:false, banners: [], modules: [], role: 'guest', lock: null },
 
   onShow() {
     const request = this.displayRequest = {}
@@ -28,7 +28,7 @@ Page({
     display.load(wx.cloud, 'banners').then(rows => {
       if (this.displayRequest !== request) return
       this.savedBanners = display.withStyle(rows, cms.HOME.banners)
-      this.setData({banners:this.savedBanners})
+      this.setData({banners:this.savedBanners, bannerIndex:this.data.bannerIndex < rows.length ? this.data.bannerIndex : 0})
     }).catch(() => console.warn('轮播图未能更新'))
 
     // 每次回到首页都重新读取后台，便于运营修改后立即验证。
@@ -52,6 +52,15 @@ Page({
     }
   },
 
+  selectSlide(e) {
+    const i = Number(e.currentTarget.dataset.i)
+    if (Number.isInteger(i) && i >= 0 && i < this.data.banners.length) this.setData({bannerIndex:i})
+  },
+  onSlideChange(e) {
+    const i = e.detail.current
+    if (i !== this.data.bannerIndex && i >= 0 && i < this.data.banners.length) this.setData({bannerIndex:i})
+  },
+  togglePlayback() { this.setData({paused:!this.data.paused}) },
   onBanner(e) { link.open(this.data.banners[e.currentTarget.dataset.i]?.link) },
 
   onModule(e) {

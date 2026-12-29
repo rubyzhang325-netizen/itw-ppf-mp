@@ -1,19 +1,32 @@
 <view class="{{lock ? 'blurred' : ''}}">
-  <swiper class="banner" wx:if="{{banners.length}}" indicator-dots="{{banners.length > 1}}" autoplay="{{banners.length > 1}}" circular="{{banners.length > 1}}" interval="4000"
-    indicator-color="rgba(255,255,255,.45)" indicator-active-color="#fff">
-    <swiper-item wx:for="{{banners}}" wx:key="id">
-      <view class="slide" style="background: {{item.bg}}" bindtap="onBanner" data-i="{{index}}">
-        <block wx:if="{{item.image}}">
-          <image class="banner-img" mode="aspectFill" src="{{item.image}}" binderror="onBannerError" data-i="{{index}}" data-src="{{item.image}}" />
-          <view class="banner-shade" wx:if="{{item.title || item.sub}}"></view>
-        </block>
-        <block wx:else><view class="deco1"></view><view class="deco2"></view></block>
-        <text wx:if="{{item.tag || (item.link && (item.link.type === 'article' || item.link.type === 'custom'))}}" class="slide-tag">{{item.tag || (item.link.type === 'article' ? '公众号推文' : '活动专题')}}</text>
-        <text wx:if="{{item.title}}" class="slide-title">{{item.title}}</text>
-        <text wx:if="{{item.sub}}" class="slide-sub">{{item.sub}}{{item.link ? ' ›' : ''}}</text>
+  <view class="banner {{banners.length > 1 ? 'multi' : ''}}" wx:if="{{banners.length}}">
+    <swiper class="track" current="{{bannerIndex}}" bindchange="onSlideChange"
+      autoplay="{{banners.length > 1 && !paused && !lock}}" circular="{{banners.length > 1}}" interval="4000">
+      <swiper-item wx:for="{{banners}}" wx:key="id">
+        <view class="slide" style="background: {{item.bg}}" bindtap="onBanner" data-i="{{index}}">
+          <block wx:if="{{item.image}}">
+            <image class="banner-img" mode="aspectFill" src="{{item.image}}" binderror="onBannerError" data-i="{{index}}" data-src="{{item.image}}" />
+            <view class="banner-shade" wx:if="{{item.title || item.sub}}"></view>
+          </block>
+          <block wx:else><view class="deco1"></view><view class="deco2"></view></block>
+          <text wx:if="{{item.tag || (item.link && (item.link.type === 'article' || item.link.type === 'custom'))}}" class="slide-tag">{{item.tag || (item.link.type === 'article' ? '公众号推文' : '活动专题')}}</text>
+          <text wx:if="{{item.title}}" class="slide-title">{{item.title}}</text>
+          <text wx:if="{{item.sub}}" class="slide-sub">{{item.sub}}{{item.link ? ' ›' : ''}}</text>
+        </view>
+      </swiper-item>
+    </swiper>
+    <block wx:if="{{banners.length > 1}}">
+      <view class="dots">
+        <view wx:for="{{banners}}" wx:key="id" class="slide-control" data-i="{{index}}" catchtap="selectSlide"
+          aria-role="button" aria-label="切换到第{{index + 1}}张">
+          <view class="dot {{bannerIndex === index ? 'selected' : ''}}"></view>
+        </view>
       </view>
-    </swiper-item>
-  </swiper>
+      <view class="playback" catchtap="togglePlayback" aria-role="button" aria-label="{{paused ? '继续轮播' : '暂停轮播'}}">
+        <view class="{{paused ? 'play' : 'pause'}}"></view>
+      </view>
+    </block>
+  </view>
 
   <view class="notice" wx:if="{{role === 'guest'}}" bindtap="toRegister">
     <text>注册会员，解锁全部专属服务</text><text class="notice-go">去注册</text>

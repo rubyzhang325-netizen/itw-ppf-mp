@@ -798,3 +798,34 @@ test('every catalog brand takes CMS text and images, and clears without reviving
  assert.equal(display.key('Rain·X'),display.key('Rain-x'))
  assert.equal(display.key('Wynn’s'),display.key("Wynn's"))
 })
+test('a brand-only refresh succeeds even when the product request fails',async()=>{
+ const {api,context,elements,events}=loadPreview('?demo=1&role=certified&tab=products')
+ context.cloudbase={init:()=>({
+  callFunction:async()=>({result:{ok:true,brands:[{name:'Devcon',intro:'品牌更新成功'}]}}),
+  models:{product:{list:async()=>{throw Error('unavailable')}}}
+ })}
+ context.document.createElement=()=>({remove(){}})
+ const notices=[]
+ context.document.getElementById('screen').appendChild=el=>notices.push(el.textContent)
+ const target={dataset:{act:'sync'}}
+ await events.click[0]({target:{closest:()=>target}})
+ assert.equal(notices.at(-1),'品牌资料已更新，产品信息暂未更新')
+ assert.match(elements.get('body').innerHTML,/品牌更新成功/)
+ assert(api.PRODUCTS.length)
+})
+test('native carousel buttons and swiper changes share the same current slide',t=>{
+ const before=global.Page
+ let page
+ t.after(()=>{global.Page=before;delete require.cache[require.resolve('../pages/index/index')]})
+ global.Page=config=>{page={...config,setData(update){Object.assign(this.data,update)}}}
+ require('../pages/index/index')
+ page.data.banners=[{},{},{}]
+ page.selectSlide({currentTarget:{dataset:{i:'2'}}})
+ assert.equal(page.data.bannerIndex,2)
+ page.onSlideChange({detail:{current:1}})
+ assert.equal(page.data.bannerIndex,1)
+ page.togglePlayback();assert.equal(page.data.paused,true)
+ page.selectSlide({currentTarget:{dataset:{i:'0'}}})
+ assert.equal(page.data.bannerIndex,0)
+ page.togglePlayback();assert.equal(page.data.paused,false)
+})
