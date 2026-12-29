@@ -49,3 +49,13 @@ page {
 .link { color: #3a6fd8; }
 .empty { padding: 160rpx 0; text-align: center; color: #aaa; }
 .empty-icon { font-size: 96rpx; margin-bottom: 16rpx; }
+
+/* 专属知识库 */
+.ph.kb-visual { position:relative; overflow:hidden; display:flex; flex-direction:column; align-items:center; justify-content:center; border-radius:28rpx; }
+.kb-visual.kb-rose { background:linear-gradient(118deg,#f4dce2 0%,#fff7f3 53%,#f5dce0 100%); color:#721938; }
+.kb-visual.kb-slate { background:linear-gradient(118deg,#d8e5f1 0%,#f4f8fd 53%,#dae1f0 100%); color:#254467; }
+.kb-visual::before,.kb-visual::after { content:""; position:absolute; width:390rpx; height:390rpx; border-radius:50%; pointer-events:none; opacity:.12; border:2rpx solid currentColor; box-shadow:0 0 0 24rpx rgba(255,255,255,.85),0 0 0 26rpx currentColor,0 0 0 50rpx rgba(255,255,255,.85),0 0 0 52rpx currentColor; }
+.kb-visual::before { top:-270rpx; left:-224rpx; }
+.kb-visual::after { bottom:-268rpx; right:-222rpx; }
+.kb-visual .kb-title { position:relative; font-size:38rpx; font-weight:600; letter-spacing:2rpx; line-height:1.4; }
+.kb-visual .kb-caption { position:relative; margin-top:12rpx; font-size:26rpx; opacity:.83; }

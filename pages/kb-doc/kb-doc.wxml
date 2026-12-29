@@ -6,11 +6,12 @@
 <view wx:if="{{!lock && record}}" class="container">
   <view class="card">
     <video wx:if="{{video && record.file}}" style="width:100%;display:block" src="{{record.file}}" poster="{{record.cover}}" controls show-fullscreen-btn />
+    <image wx:elif="{{record.picture && record.file}}" src="{{record.file}}" mode="widthFix" style="width:100%;display:block" bindtap="openFile" />
     <image wx:elif="{{record.cover}}" mode="widthFix" style="width:100%;display:block" src="{{record.cover}}" />
     <view class="card-pad">
       <view style="font-size:36rpx;font-weight:600;margin-bottom:20rpx">{{record.title}}</view>
       <rich-text style="line-height:1.8;word-break:break-word" nodes="{{record.html}}" />
-      <button wx:if="{{record.file && !video}}" class="btn-primary" style="margin-top:24rpx" bindtap="openFile">打开文档</button>
+      <button wx:if="{{record.file && !video}}" class="btn-primary" style="margin-top:24rpx" bindtap="openFile">{{record.picture ? '查看大图' : '打开文档'}}</button>
       <button wx:if="{{!record.file && record.kind !== '公司介绍'}}" size="mini" bindtap="retry">文件暂不可用，点此刷新</button>
     </view>
   </view>

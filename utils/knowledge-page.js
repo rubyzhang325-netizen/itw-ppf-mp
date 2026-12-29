@@ -30,7 +30,7 @@ module.exports = function knowledgePage(view) {
           const record=data[groups[view]].find(x=>x.id===this.id)
           if(!record) return this.setData({message:'该资料已下架或暂不可见'})
           const page='kb-'+view
-          const video=view==='video' || record.ext==='mp4'
+          const video=view==='video' || (!record.picture && record.ext==='mp4')
           const favItem={type:video?'video':'doc',id:record.id,title:record.title,sub:'专属知识库 > '+record.kind,
             url:'/pages/'+page+'/'+page+'?id='+record.id}
           this.setData({record,video,favItem,message:''})
@@ -68,7 +68,7 @@ module.exports = function knowledgePage(view) {
     openFile() {
       const record=this.data.record
       if(!record?.file || !auth.can('certified') || this.downloading) return
-      if(['jpg','png','jpeg','webp'].includes(record.ext)) return wx.previewImage({urls:[record.file]})
+      if(record.picture || ['jpg','png','jpeg','webp'].includes(record.ext)) return wx.previewImage({urls:[record.file]})
       this.downloading=true
       const request=this.request
       const fail=()=>wx.showToast({title:'文件打开失败，请刷新后重试',icon:'none'})

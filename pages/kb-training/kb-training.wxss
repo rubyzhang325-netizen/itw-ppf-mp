@@ -1,8 +1,3 @@
 .s-ph { margin-left: 12rpx; }
 .entry { border-radius: 24rpx; overflow: hidden; margin-bottom: 24rpx; }
 .entry-img { height: 300rpx; }
-.e-name { font-size: 36rpx; font-weight: 600; color: #5b1830; }
-.entry-img { position:relative; overflow:hidden; }
-.kb-cover { position:absolute; left:0; top:0; width:100%; height:100%; }
-.ph.has-cover { box-sizing:border-box; flex-direction:row; align-items:flex-end; padding:0 12rpx 16rpx; }
-.has-cover .e-name { position:relative; color:#481329; line-height:48rpx; text-shadow:0 0 4rpx #fff, 0 0 10rpx #fff; }

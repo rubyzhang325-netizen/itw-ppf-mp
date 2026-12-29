@@ -965,19 +965,25 @@ test('knowledge demo opens the published company article and training files with
  assert.match(body(),/下架/)
 })
 
-test('knowledge covers only decorate their matching cards, training entries have no subtitles',async()=>{
- const resources=['公司介绍','产品培训','视频类','文档类'].map((title,i)=>({id:'bg'+i,kind:'picture',title,cover:'https://test/cover'+i+'.jpg'}))
- const cloudbase={init:()=>({callFunction:async()=>({result:{ok:true,industries:[],resources}})})}
- const {api,elements,events}=loadPreview('?demo=1&role=certified&tab=kb',{cloudbase})
+test('library cards use centered titles and pictures open as documents alongside Word files',async()=>{
+ const resources=[
+  {id:'p',kind:'picture',title:'培训配图',industryId:'i',subId:'s',cover:'https://test/photo.jpg'},
+  {id:'w',kind:'sheet',title:'培训文字test',industryId:'i',subId:'s',file:'https://test/training.docx'}
+ ]
+ const industries=[{id:'i',name:'电子',subs:[{id:'s',name:'智能手机'}]}]
+ const cloudbase={init:()=>({callFunction:async()=>({result:{ok:true,industries,resources}})})}
+ const {api,elements}=loadPreview('?demo=1&role=certified&tab=kb',{cloudbase})
  await new Promise(resolve=>setImmediate(resolve))
  const body=()=>elements.get('body').innerHTML
- assert.match(body(),/cover0.jpg.*?公司介绍.*?cover1.jpg.*?产品培训/s)
- assert.doesNotMatch(body(),/cover2|cover3/)
+ assert.match(body(),/kb-rose.*kb-title">公司介绍.*kb-slate.*kb-title">产品培训/s)
+ assert.doesNotMatch(body(),/kb-cover|photo.jpg/)
  api.go('kb-training')
- assert.match(body(),/cover2.jpg.*视频类.*cover3.jpg.*文档类/s)
- assert.doesNotMatch(body(),/kb-caption|SOP|VR视频|单页|手册|ACH|其他文档/)
- resources.length=0
- await events.click[0]({target:{closest:()=>({dataset:{act:'sync'}})}})
- assert.doesNotMatch(body(),/kb-cover/)
  assert.match(body(),/视频类.*文档类/s)
+ assert.doesNotMatch(body(),/kb-caption|SOP|VR视频|单页|手册|ACH|其他文档|photo.jpg/)
+ api.go('kb-list',{type:'doc'})
+ assert.match(body(),/智能手机.*培训配图.*培训文字test/s)
+ api.go('kb-doc',{id:'p'})
+ assert.match(body(),/data-act="preview" data-kind="image".*photo.jpg.*查看大图/s)
+ api.go('kb-doc',{id:'w'})
+ assert.match(body(),/training.docx.*打开文档/s)
 })

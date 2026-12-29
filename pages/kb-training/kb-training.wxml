@@ -3,9 +3,8 @@
   <view class="search-box" bindtap="toSearch"><text>⌕</text><text class="muted s-ph">搜索培训视频或文档</text></view>
   <view class="container">
     <view class="entry" wx:for="{{entries}}" wx:key="type" bindtap="open" data-type="{{item.type}}">
-      <view class="ph entry-img {{backgrounds[item.name] ? 'has-cover' : ''}}">
-        <image wx:if="{{backgrounds[item.name]}}" class="kb-cover" src="{{backgrounds[item.name]}}" mode="aspectFill" />
-        <view class="e-name">{{item.name}}</view>
+      <view class="ph entry-img kb-visual {{index === 0 ? 'kb-rose' : 'kb-slate'}}">
+        <view class="kb-title">{{item.name}}</view>
       </view>
     </view>
   </view>

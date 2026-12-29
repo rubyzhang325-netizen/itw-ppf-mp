@@ -1,11 +1,9 @@
-const knowledge = require('../../utils/knowledge')
 const auth = require('../../utils/auth')
 const cms = require('../../utils/cms')
 const link = require('../../utils/link')
 
 Page({
   data: {
-    backgrounds: {},
     user: { role: 'guest' }, roleName: '', certified: false, about: cms.ABOUT,
     kbEntries: [
       { name: '公司介绍', url: '/pages/kb-company/kb-company' },
@@ -14,14 +12,11 @@ Page({
     roles: Object.keys(auth.ROLE_NAME).map(key => ({ key, name: auth.ROLE_NAME[key] }))
   },
 
-  onHide() { this.coverRequest=null },
-  onUnload() { this.coverRequest=null },
   onShow() { this.setData({ canPreview: auth.canPreview() }); this.load() },
 
   load() {
     const user = auth.getUser()
     this.setData({ user, roleName: auth.ROLE_NAME[user.role], certified: auth.can('certified') })
-    knowledge.showBackgrounds(this)
   },
 
   onAvatar(e) { this.save({ avatar: e.detail.avatarUrl }) },

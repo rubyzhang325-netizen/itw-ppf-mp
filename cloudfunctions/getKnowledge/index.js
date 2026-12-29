@@ -42,20 +42,13 @@ async function read(cloud, client, request={}) {
   for (const row of result.data.slice(0,size)) {
     const kind=value(row.kind), scope=value(row.audience), title=value(row.title)
     if (!active(row)||!audience.includes(scope)||!kinds.includes(kind)||!title) continue
-    // Backgrounds use the existing picture category and cover upload. They carry no article or training data.
-    if (kind==='picture') {
-      const slot = title.replace(/\s+/g,'').replace(/背景图(?:片)?$/,'')
-      const cover = value(row.cover)
-      if (cover && ['公司介绍','产品培训','视频类','文档类'].includes(slot)) {
-        resources.push({id:row._id,title:slot,kind,cover,body:'',file:'',sort:Number(row.sort)||0})
-      }
-      continue
-    }
     const subId=ref(row,'category'), industryId=ref(row,'industry')
     const ind=industries.find(i=>i.id===industryId || (!industryId&&i.subs.some(c=>c.id===subId)))
-    if (kind!=='company' && (!ind || (subId&&!ind.subs.some(c=>c.id===subId)))) continue
+    const generalPicture=kind==='picture' && !industryId && !subId
+    if (!generalPicture && kind!=='company' && (!ind || (subId&&!ind.subs.some(c=>c.id===subId)))) continue
     const body=typeof row.body==='string'?row.body:''
-    const file=value(row.file),cover=value(row.cover)
+    const cover=value(row.cover)
+    const file=value(row.file) || (kind==='picture' ? cover : '')
     if (kind!=='company' && !file) continue
     resources.push({id:row._id,title,kind,body,file,cover,industryId:ind?.id||'',subId,sort:Number(row.sort)||0})
   }
