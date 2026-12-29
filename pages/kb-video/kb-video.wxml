@@ -1,15 +1,20 @@
-<detail-path wx:if="{{!lock}}" kind="kb-video" record="{{v}}" />
-<view class="container {{lock ? 'blurred' : ''}}">
-  <!-- 正式版替换为 <video src="云存储地址" show-fullscreen-btn /> -->
-  <view class="card ph player">
-    <view class="ph-play">▶</view>{{v.title}}
-    <view class="fs" bindtap="fullscreen">⤢</view>
-  </view>
-  <view class="card card-pad">
-    <view class="title">{{v.title}} <text class="tag">{{v.kind}}</text></view>
-    <view class="desc">{{v.desc}}</view>
+<detail-path wx:if="{{!lock}}" kind="kb-video" record="{{record}}" label="{{record.title}}" />
+<view wx:if="{{message}}" class="empty">
+  <view>{{message}}</view>
+  <button wx:if="{{failed}}" size="mini" bindtap="retry">重试</button>
+</view>
+<view wx:if="{{!lock && record}}" class="container">
+  <view class="card">
+    <video wx:if="{{video && record.file}}" style="width:100%;display:block" src="{{record.file}}" poster="{{record.cover}}" controls show-fullscreen-btn />
+    <image wx:elif="{{record.cover}}" mode="widthFix" style="width:100%;display:block" src="{{record.cover}}" />
+    <view class="card-pad">
+      <view style="font-size:36rpx;font-weight:600;margin-bottom:20rpx">{{record.title}}</view>
+      <rich-text style="line-height:1.8;word-break:break-word" nodes="{{record.html}}" />
+      <button wx:if="{{record.file && !video}}" class="btn-primary" style="margin-top:24rpx" bindtap="openFile">打开文档</button>
+      <button wx:if="{{!record.file && record.kind !== '公司介绍'}}" size="mini" bindtap="retry">文件暂不可用，点此刷新</button>
+    </view>
   </view>
 </view>
-<action-bar wx:if="{{!lock}}" item="{{favItem}}" />
+<action-bar wx:if="{{!lock && favItem}}" item="{{favItem}}" />
 <lock-mask lock="{{lock}}" />
 <float-bar bottom="{{160}}" />

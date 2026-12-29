@@ -1,14 +1,20 @@
-<detail-path wx:if="{{!lock}}" kind="kb-article" record="{{a}}" />
-<view class="container {{lock ? 'blurred' : ''}}">
+<detail-path wx:if="{{!lock}}" kind="kb-article" record="{{record}}" label="{{record.title}}" />
+<view wx:if="{{message}}" class="empty">
+  <view>{{message}}</view>
+  <button wx:if="{{failed}}" size="mini" bindtap="retry">重试</button>
+</view>
+<view wx:if="{{!lock && record}}" class="container">
   <view class="card">
-    <view class="ph cover">{{a.title}}</view>
+    <video wx:if="{{video && record.file}}" style="width:100%;display:block" src="{{record.file}}" poster="{{record.cover}}" controls show-fullscreen-btn />
+    <image wx:elif="{{record.cover}}" mode="widthFix" style="width:100%;display:block" src="{{record.cover}}" />
     <view class="card-pad">
-      <view class="title">{{a.title}}</view>
-      <view class="content">{{a.content}}</view>
-      <view class="content">{{a.content}}</view>
+      <view style="font-size:36rpx;font-weight:600;margin-bottom:20rpx">{{record.title}}</view>
+      <rich-text style="line-height:1.8;word-break:break-word" nodes="{{record.html}}" />
+      <button wx:if="{{record.file && !video}}" class="btn-primary" style="margin-top:24rpx" bindtap="openFile">打开文档</button>
+      <button wx:if="{{!record.file && record.kind !== '公司介绍'}}" size="mini" bindtap="retry">文件暂不可用，点此刷新</button>
     </view>
   </view>
 </view>
-<action-bar wx:if="{{!lock}}" item="{{favItem}}" />
+<action-bar wx:if="{{!lock && favItem}}" item="{{favItem}}" />
 <lock-mask lock="{{lock}}" />
 <float-bar bottom="{{160}}" />

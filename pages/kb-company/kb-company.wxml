@@ -1,9 +1,14 @@
 <detail-path wx:if="{{!lock}}" kind="kb-company" label="公司介绍" />
-<view class="container {{lock ? 'blurred' : ''}}">
-  <view class="grid2">
-    <view class="cell item" wx:for="{{list}}" wx:key="id" bindtap="open" data-id="{{item.id}}">
-      <view class="ph item-img">{{item.title}}</view>
-      <view class="item-t">{{item.summary}}</view>
+<view wx:if="{{message}}" class="empty">
+  <view>{{message}}</view>
+  <button wx:if="{{failed}}" size="mini" bindtap="retry">重试</button>
+</view>
+<view class="container" wx:if="{{!lock}}">
+  <view class="card" wx:for="{{items}}" wx:key="id" bindtap="open" data-id="{{item.id}}">
+    <image wx:if="{{item.cover}}" mode="aspectFill" style="display:block;width:100%;height:340rpx" src="{{item.cover}}" />
+    <view class="card-pad">
+      <view style="font-size:32rpx;font-weight:600">{{item.title}}</view>
+      <view class="muted" style="margin-top:10rpx">{{item.summary}}</view>
     </view>
   </view>
 </view>

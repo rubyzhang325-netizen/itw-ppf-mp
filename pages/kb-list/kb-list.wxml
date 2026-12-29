@@ -1,14 +1,19 @@
 <detail-path wx:if="{{!lock}}" kind="kb-list" label="{{type === 'video' ? '视频' : '文档'}}" />
-<view class="{{lock ? 'blurred' : ''}}">
+<view wx:if="{{message}}" class="empty">
+  <view>{{message}}</view>
+  <button wx:if="{{failed}}" size="mini" bindtap="retry">重试</button>
+</view>
+<view wx:if="{{!lock && industries.length}}">
   <industry-nav industries="{{industries}}" indIndex="{{indIndex}}" subIndex="{{subIndex}}" bind:change="onNav">
     <view class="grid2">
       <view class="cell item" wx:for="{{items}}" wx:key="id" bindtap="open" data-id="{{item.id}}">
-        <view class="ph item-img">
+        <image wx:if="{{item.cover}}" style="width:100%" class="item-img" mode="aspectFill" src="{{item.cover}}" />
+        <view wx:else class="ph item-img">
           <view wx:if="{{type === 'video'}}" class="ph-play small">▶</view>
           <text wx:else class="doc-type">{{item.docType}}</text>
         </view>
-        <view class="item-t">{{type === 'video' ? item.title : item.title}}</view>
-        <view class="muted item-s">{{type === 'video' ? item.kind : (item.subId ? 'PDF · ' + item.pages + '页' : 'PDF · 行业通用')}}</view>
+        <view class="item-t">{{item.title}}</view>
+        <view class="muted item-s">{{item.kind}}{{item.allSubs ? ' · 行业通用' : ''}}</view>
       </view>
     </view>
   </industry-nav>

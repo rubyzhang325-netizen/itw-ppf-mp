@@ -277,6 +277,8 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); fon
 .main { flex: 1; min-width: 0; padding: 12px 12px 110px; }
 .tile { background: #fff; border-radius: 8px; overflow: hidden; cursor: pointer; }
 .tile .ph { height: 80px; }
+.kb-company-list .tile .tt { font-size:16px; padding:14px 14px 5px; }
+.kb-company-list .tile .ts { font-size:13px; padding:0 14px 14px; line-height:1.6; color:#62585c; }
 .tile .tt { padding: 7px 8px 0; font-size: 12px; font-weight: 600; line-height: 1.4; }
 .tile .ts { padding: 2px 8px 8px; font-size: 10px; color: #999; }
 /* 详情 */
@@ -1564,7 +1566,11 @@ const mediaFileIds = [
       kbData = await knowledge.load(connectCloudBase(),true);
       kbState = 'ready';
       kbTime = Date.now();
-    } catch (_) {
+    } catch (error) {
+      // Log only the error category, never user data or signed links.
+      const code = String(error?.code || error?.errCode || error?.name || 'UNKNOWN').replace(/[^a-zA-Z0-9_.-]/g,'').slice(0,52);
+      const reason = String(error?.message || '').match(/Failed to fetch|TIMEOUT|PERMISSION_DENIED|FUNCTION_NOT_FOUND|INVALID_PARAM|NETWORK_ERROR|Cannot find module|超时|无权限|资料暂时无法加载/i);
+      console.warn('getKnowledge',code,reason?.[0] || '请求失败');
       kbData = knowledge.empty();
       kbState = 'error';
     }
@@ -1876,7 +1882,7 @@ const mediaFileIds = [
       render(st) {
         const list = library().COMPANY;
         return trail(st,'kb-company',{},'公司介绍') + (list.length ?
-          `<div class="pad" style="display:grid;gap:14px">${kbTiles(list,'kb-article')}</div>` : kbMessage('暂无公司介绍'));
+          `<div class="pad kb-company-list" style="display:grid;gap:14px">${kbTiles(list,'kb-article')}</div>` : kbMessage('暂无公司介绍'));
       } },
 
     'kb-article': { title: '公司介绍', ppt: '11', access: 'certified', vis: () => can('certified') ? ['ok', '有权限用户的进入界面'] : ['no', '无权限用户的进入界面'],

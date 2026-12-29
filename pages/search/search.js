@@ -2,6 +2,7 @@ const auth = require('../../utils/auth')
 const mock = require('../../utils/mock')
 const engine = require('../../utils/search')
 const catalog = require('../../utils/catalog-links')
+const knowledge=require('../../utils/knowledge')
 const LIMIT=20
 Page({
  data:{keyword:'',groups:[],total:0,hots:['Devcon','得复康','新能源电池','风能','手册'],lock:null},
@@ -10,6 +11,14 @@ Page({
  async onShow(){
   const request=this.request={}
   this.catalog=null
+  this.library=knowledge.empty()
+  if(auth.can('certified') && wx.cloud?.callFunction) knowledge.load(wx.cloud).then(data=>{
+   if(this.request!==request || !auth.can('certified'))return
+   this.library=data
+   if(this.data.keyword)this.search(this.data.keyword)
+  }).catch(()=>{
+   if(this.request===request && this.data.keyword) wx.showToast({title:'知识库暂不可用',icon:'none'})
+  })
   if(this.data.keyword)this.search(this.data.keyword)
   try {
    const records=await catalog.searchCatalog()
@@ -20,10 +29,10 @@ Page({
    if(this.request===request)wx.showToast({title:'云端关联暂不可用，仅搜索本地内容',icon:'none'})
   }
  },
- onHide(){this.request=null},
+ onHide(){this.request=null;this.library=null;this.results=[];this.setData({groups:[],total:0})},
  onUnload(){this.request=null},
  search(keyword){
-  const groups=keyword?engine.search(mock,keyword):[]
+  const groups=keyword?engine.search({...mock,...(auth.can('certified') && this.library || knowledge.empty())},keyword):[]
   if(keyword && this.catalog){
    const cloud=engine.search(this.catalog,keyword)
    for(const [i,type] of ['product','app'].entries()){
