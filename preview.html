@@ -1,8 +1,15 @@
 <!doctype html>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ITW PPF</title>
+<meta name="description" content="浏览 ITW PPF 产品、品牌和行业应用方案。">
+<script>
+  // Apply the customer layout before loading external scripts or drawing the panel.
+  if (new URLSearchParams(window.location.search).get('demo') === '1') {
+    document.documentElement.classList.add('client-view');
+  }
+</script>
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/2.28.6/cloudbase.full.js"></script>
-<title>ITW PPF 小程序原型</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Noto+Serif+SC:wght@600;700&display=swap">
 <style>
@@ -1418,10 +1425,6 @@ const mediaFileIds = [
   const demoQuery = demoApplication ? 'app=' + encodeURIComponent(demoApplication) : 'q=1460';
   const CLIENT_ROLE =
     CLIENT_PARAMS.get('role');
-
-  if (CLIENT_PARAMS.get('demo') === '1') {
-    document.documentElement.classList.add('client-view');
-  }
 
   if (
     ['guest', 'member', 'certified', 'staff']
