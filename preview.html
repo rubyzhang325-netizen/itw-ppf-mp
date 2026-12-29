@@ -516,6 +516,7 @@ button.file[data-act="preview"]:has(img) { padding:5px; }
 <script src="utils/detail-path.js"></script>
 <script src="utils/attachment-names.js"></script>
 <script src="utils/home-backgrounds.js"></script>
+<script src="utils/knowledge.js?v=kb1"></script>
 <script src="utils/display-content.js?v=brands2"></script>
 <script>window.ITW_LOGO = "images/itw-logo.png";</script>
 <script>window.module = {};</script>
@@ -1551,6 +1552,60 @@ const mediaFileIds = [
     return `<div class="inav-body"><div class="left">${industries.map((x, i) => `<div class="ind ${i === st.ind ? 'on' : ''}" data-act="ind" data-i="${i}">${esc(x.name)}</div>`).join('')}</div><div class="bright"><div class="inav-top"><div class="subs">${ind.subs.map((s, i) => `<div class="sub ${i === st.sub ? 'on' : ''}" data-act="sub" data-i="${i}">${esc(s.name)}</div>`).join('')}</div></div><div class="main">${content}</div></div></div>`;
   }
 
+  const knowledge = window.itwKnowledge;
+  let kbData = knowledge.empty(), kbState = 'idle', kbTime = 0;
+  const kbActive = page => page === 'kb' || page.startsWith('kb-');
+  const library = () => can('certified') ? kbData : knowledge.empty();
+
+  async function syncKnowledge() {
+    if (!can('certified') || kbState === 'loading') return;
+    kbState = 'loading';
+    try {
+      kbData = await knowledge.load(connectCloudBase(),true);
+      kbState = 'ready';
+      kbTime = Date.now();
+    } catch (_) {
+      kbData = knowledge.empty();
+      kbState = 'error';
+    }
+    if (cur().page === 'search') $('sresult').innerHTML = PAGES.search.results(cur().ps);
+    else if (kbActive(cur().page)) render();
+  }
+  function kbMessage(message) {
+    const text = !can('certified') ? '认证会员可见' : kbState === 'error' ? '资料加载失败，请点右上角刷新' :
+      kbState === 'ready' ? message : '正在加载资料…';
+    return `<div class="empty" role="status">${text}</div>`;
+  }
+  function kbTiles(items,page) {
+    const company = page === 'kb-article', video = page === 'kb-video';
+    return items.map(x => {
+      const visual = x.cover ? `<img src="${esc(x.cover)}" alt="" style="display:block;width:100%;aspect-ratio:16/9;object-fit:cover">` :
+        `<div class="ph" style="height:105px"><b>${video ? '▶ ' : ''}${x.kind}</b></div>`;
+      return `<div class="tile tap" data-go="${page}" data-q='{"id":"${x.id}"}'>${visual}
+        <div class="tt">${esc(x.title)}</div><div class="ts">${company ? esc(x.summary) : x.kind + (x.allSubs ? ' · 行业通用' : '')}</div></div>`;
+    }).join('');
+  }
+  function kbDetail(st,q,page,items) {
+    st.fav = null;
+    const x = items.find(item => item.id === q.id);
+    const path = trail(st,page,x || {},x ? x.title : '资料详情');
+    if (!x) return path + kbMessage('该资料已下架或暂不可见');
+    const video = page === 'kb-video' || x.ext === 'mp4';
+    st.fav = {type:video?'video':'doc',id:x.id,title:x.title,sub:'专属知识库 > '+x.kind,page,q:{id:x.id}};
+    const cover = x.cover ? `<img src="${esc(x.cover)}" style="display:block;width:100%" alt="">` : '';
+    let media = cover, button = '';
+    if (x.file && video) media = videoHtml([{src:x.file,title:x.kind,poster:x.cover}], '', true);
+    else if (x.file) {
+      const ext = x.ext || 'pdf';
+      button = ['pdf','jpg','jpeg','png','webp'].includes(ext) ?
+        `<button type="button" class="btnp" data-act="preview" data-kind="${ext==='pdf'?'pdf':'image'}" data-name="${esc(x.title)}.${ext}" data-url="${esc(x.file)}">预览${ext==='pdf'?' PDF':'图片'}</button>` :
+        `<a class="btnp" style="display:block;text-align:center" href="${esc(x.file)}" target="_blank" rel="noopener noreferrer">打开文档</a>`;
+    } else if (page !== 'kb-article') button = kbMessage('文件暂不可用，请点右上角刷新');
+    return path + `<div class="pad"><div class="card">${media}<div class="cp" style="overflow-wrap:anywhere">
+      <div style="font-size:18px;font-weight:600;margin-bottom:10px">${esc(x.title)}</div>
+      <div style="line-height:1.8;color:#444">${x.html}</div>${button}</div></div></div>`;
+  }
+
   const PAGES = {
     index: { title: '首页', ppt: '2–3', vis: () => ['guest', '未注册可见'], tab: true,
       render() {
@@ -1805,7 +1860,7 @@ const mediaFileIds = [
       results(st) {
         if (!st.kw) return `<div class="st">热门搜索</div><div style="display:flex;flex-wrap:wrap;gap:8px">${['Devcon', '得复康', '润滑油', '风能', '手册'].map(h => `<button style="border:0;background:#fff;border-radius:999px;padding:5px 14px;font:inherit;font-size:13px;cursor:pointer;color:#1f1f1f" data-act="hot" data-k="${h}">${h}</button>`).join('')}</div>`;
         const status = searchStatus ? '<p role="status" class="mut">' + searchStatus + '</p>' : '';
-        const groups = searchEngine.search({PRODUCTS,BRANDS,APPS,VIDEOS,DOCS,COMPANY,FAQ},st.kw).filter(g=>g.count);
+        const groups = searchEngine.search({PRODUCTS,BRANDS,APPS,...library(),FAQ},st.kw).filter(g=>g.count);
         if(!groups.length)return status || `<div class="empty">没有找到“${esc(st.kw)}”相关内容</div>`;
         const limit=st.limit||20;
         return status + groups.map(g=>`<div class="st">${g.name} <span class="mut">${g.count}</span></div>${g.list.slice(0,limit).map(r=>`<div class="card cp tap" data-act="search-result" data-access="${esc(r.access)}" data-page="${r.page}" data-id="${esc(r.id)}"><div>${esc(r.title)}</div><div class="mut">${esc(r.sub)}${can(r.access)?'':' · 🔒'}</div></div>`).join('')}${g.count>limit?'<button class="btnp" data-act="more-search">加载更多</button>':''}`).join('');
@@ -1819,15 +1874,13 @@ const mediaFileIds = [
 
     'kb-company': { title: '公司介绍', ppt: '10–11', access: 'certified', vis: () => can('certified') ? ['ok', '有权限用户的进入界面'] : ['no', '无权限用户的进入界面'],
       render(st) {
-        return `${trail(st, 'kb-company', {}, '公司介绍')}<div class="pad"><div class="g2">${COMPANY.map(c => `<div class="tile" data-go="kb-article" data-q='{"id":"${c.id}"}'><div class="ph" style="height:120px;font-size:14px">${c.title}</div><div class="tt" style="padding-bottom:8px">${c.summary}</div></div>`).join('')}</div></div>`;
+        const list = library().COMPANY;
+        return trail(st,'kb-company',{},'公司介绍') + (list.length ?
+          `<div class="pad" style="display:grid;gap:14px">${kbTiles(list,'kb-article')}</div>` : kbMessage('暂无公司介绍'));
       } },
 
     'kb-article': { title: '公司介绍', ppt: '11', access: 'certified', vis: () => can('certified') ? ['ok', '有权限用户的进入界面'] : ['no', '无权限用户的进入界面'],
-      render(st, q) {
-        const c = byId(COMPANY, q.id) || COMPANY[0];
-        st.fav = { type: 'doc', id: c.id, title: c.title, sub: '专属知识库 > 公司介绍', page: 'kb-article', q };
-        return `${trail(st, 'kb-article', c, c.title)}<div class="pad"><div class="card"><div class="ph" style="height:170px;font-size:15px">${c.title}</div><div class="cp"><div style="font-size:18px;font-weight:600;margin-bottom:10px">${c.title}</div><p style="line-height:1.8;color:#444;margin:0 0 10px">${c.content}</p><p style="line-height:1.8;color:#444;margin:0">${c.content}</p></div></div></div>`;
-      }, actionBar: true },
+      render(st,q) { return kbDetail(st,q,'kb-article',library().COMPANY); }, actionBar: true },
 
     'kb-training': { title: '产品培训', ppt: '10、12', access: 'certified', vis: () => can('certified') ? ['ok', '有权限用户的进入界面'] : ['no', '无权限用户的进入界面'],
       render(st) {
@@ -1836,31 +1889,22 @@ const mediaFileIds = [
       } },
 
     'kb-list': { title: '产品培训', ppt: '12–13', access: 'certified', vis: () => can('certified') ? ['ok', '有权限用户的进入界面'] : ['no', '无权限用户的进入界面'],
-      init: q => q.industryId ? appPreview.position(INDUSTRIES,q.industryId,q.category) : ({ ind: 1, sub: 2 }),
-      render(st, q) {
-        const isV = q.type !== 'doc';
-        const sub = INDUSTRIES[st.ind].subs[st.sub];
-        const items = (isV ? VIDEOS : DOCS).filter(x => x.sub === sub || (x.allSubs && x.ind === INDUSTRIES[st.ind]));
-        return `${trail(st, 'kb-list', {}, isV ? '视频' : '文档')}` + industryNav(st, `<div class="g2">${items.map(x => `<div class="tile" data-go="${isV ? 'kb-video' : 'kb-doc'}" data-q='{"id":"${x.id}"}'><div class="ph">${isV ? '<div class="play" style="margin:0;width:34px;height:34px;font-size:13px">▶</div>' : `<b style="font-size:16px">${x.docType}</b>`}</div><div class="tt">${esc(x.title)}</div><div class="ts">${isV ? x.kind : (x.allSubs ? 'PDF · 行业通用' : 'PDF · ' + x.pages + '页')}</div></div>`).join('')}</div>`);
+      init: q => ({industryId:q.industryId,subId:q.category?.id}),
+      render(st,q) {
+        const doc = q.type === 'doc';
+        const path = trail(st,'kb-list',{},doc?'文档':'视频');
+        const section = knowledge.list(library(),q.type,st);
+        if (!section.items.length) return path + kbMessage(doc?'暂无培训文档':'暂无培训视频');
+        const {items,...nav} = section;
+        Object.assign(st,nav);
+        return path + industryNav(st,`<div class="g2">${kbTiles(items,doc?'kb-doc':'kb-video')}</div>`,nav.industries);
       } },
 
     'kb-video': { title: '产品培训', ppt: '12', access: 'certified', vis: () => can('certified') ? ['ok', '有权限用户的进入界面'] : ['no', '无权限用户的进入界面'],
-      render(st, q) {
-        const v = byId(VIDEOS, q.id) || VIDEOS[0];
-        const crumb = '专属知识库 > 产品培训 > 视频 > ' + (v.allSubs ? v.ind.name : v.sub.name) + ' > ' + v.title;
-        st.fav = { type: 'video', id: v.id, title: v.title + '（' + v.kind + '）', sub: crumb, page: 'kb-video', q };
-        return `${trail(st, 'kb-video', v, v.title)}<div class="pad"><div class="card ph" style="height:200px;position:relative"><div class="play">▶</div>${v.title}<button class="fsb" style="top:auto;bottom:10px;right:10px" data-act="toast" data-t="全屏播放">⤢</button></div>
-          <div class="card cp"><div style="font-size:17px;font-weight:600;margin-bottom:6px">${v.title} <span class="tagx">${v.kind}</span></div><div style="color:#555;line-height:1.7;font-size:13px">${esc(v.desc)}</div></div></div>`;
-      }, actionBar: true },
+      render(st,q) { return kbDetail(st,q,'kb-video',library().VIDEOS); }, actionBar: true },
 
     'kb-doc': { title: '产品培训', ppt: '13', access: 'certified', vis: () => can('certified') ? ['ok', '有权限用户的进入界面'] : ['no', '无权限用户的进入界面'],
-      render(st, q) {
-        const d = byId(DOCS, q.id) || DOCS[0];
-        const title = q.sales ? d.title + '（销售用源文件）' : d.title;
-        const crumb = '专属知识库 > 产品培训 > 文档 > ' + title;
-        st.fav = { type: 'doc', id: d.id + (q.sales ? '-s' : ''), title, sub: crumb, page: 'kb-doc', q };
-        return `${trail(st, 'kb-doc', d, title)}<div class="pad"><div class="pdf">${Array.from({ length: d.pages || 3 }, (_, i) => i + 1).map(n => `<div class="pdfp"><h4>${esc(title)}</h4><i></i><i></i><i></i><i></i><i></i><i></i><div class="mut" style="text-align:right">${n} / ${d.pages || 3}</div></div>`).join('')}<button class="fsb" data-act="toast" data-t="全屏打开 PDF">⤢</button></div><p class="mut" style="text-align:center">点击右上角按钮可全屏查看 PDF</p></div>`;
-      }, actionBar: true },
+      render(st,q) { return kbDetail(st,q,'kb-doc',library().DOCS); }, actionBar: true },
 
     faq: { title: '常见问题库', ppt: '反馈4', access: 'registered', vis: () => can('registered') ? ['all', '所有用户可见'] : ['no', '无权限用户的进入界面'],
       init: () => ({ cat: '全部', kw: '', open: {}, asking: false }),
@@ -2123,6 +2167,8 @@ const mediaFileIds = [
   const $ = id => document.getElementById(id);
   function render(scrollTop) {
     const f = cur(), P = PAGES[f.page];
+    if ((kbActive(f.page) || f.page === 'search') && can('certified') &&
+        (kbState === 'idle' || (kbState === 'ready' && Date.now()-kbTime > 300000))) syncKnowledge();
     const access = typeof P.access === 'function' ? P.access(f.q) : P.access;
     const pageLock = access ? lockFor(access) : null;
     const teaser = !S.lock && S.user.role === 'guest' && ['apps','products'].includes(f.page);
@@ -2196,6 +2242,11 @@ const mediaFileIds = [
       case 'parent': return jumpTo(f.ps.parents?.[+d.i]);
       case 'video-sound': return toggleVideoSound(t.closest('.sound-card').querySelector('video'));
       case 'sync': {
+        if ((kbActive(f.page) || f.page==='search') && can('certified')) {
+          if (kbState==='loading') return;
+          await syncKnowledge();
+          if (kbActive(f.page)) return toast(kbState==='ready'?'内容已刷新':'刷新失败，请稍后重试');
+        }
         if (sampleMode) return toast('当前使用样例，请点「重试云端」');
         if (t.disabled) return;
         t.disabled = true;
@@ -2252,10 +2303,12 @@ const mediaFileIds = [
       case 'modalok': { S.overlay = null; const a = S.modalAfter; S.modalAfter = null; if (a) a(); else render(); return; }
       case 'ind':
         f.ps.ind = +d.i; f.ps.sub = 0;
+        if (f.page === 'kb-list') { f.ps.industryId = f.ps.industries[f.ps.ind].id; f.ps.subId = ''; }
         if (f.page === 'apps') { f.ps.industryId = appIndustries[f.ps.ind].id; f.ps.category = null; }
         return render();
       case 'sub':
         f.ps.sub = +d.i;
+        if (f.page === 'kb-list') f.ps.subId = f.ps.industries[f.ps.ind].subs[f.ps.sub].id;
         if (f.page === 'apps') {
           const industry = appIndustries[f.ps.ind];
           f.ps.industryId = industry.id;
@@ -2760,7 +2813,12 @@ const mediaFileIds = [
   }
 
   S.stack = [startAtProducts ? frame('products',{brand:'devcon'}) : frame(appsDemo ? 'apps' : 'index')];
-  if (appsDemo && !sampleMode && CLIENT_PARAMS.get('app')) {
+  if (CLIENT_PARAMS.get('tab') === 'kb') {
+    S.stack.push(frame('kb'));
+    const section = CLIENT_PARAMS.get('type');
+    if (section === 'company') S.stack.push(frame('kb-company'));
+    if (['video','doc'].includes(section)) S.stack.push(frame('kb-training'),frame('kb-list',{type:section}));
+  } else if (appsDemo && !sampleMode && CLIENT_PARAMS.get('app')) {
     cur().ps.openCode = CLIENT_PARAMS.get('app').trim().slice(0,100);
   }
   // 显式打开离线示例时才使用。与线上记录隔离，沿用同一个搜索引擎和详情页。

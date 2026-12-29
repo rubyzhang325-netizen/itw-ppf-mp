@@ -3,11 +3,11 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 function loadPreview(search='', extras={}){
  const elements=new Map(),events={}
  const element=()=>({innerHTML:'',textContent:'',scrollTop:0,classList:{toggle(){},add(){}},style:{},appendChild(){}})
- const document={getElementById:id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id)},querySelector:s=>s==='.status'?element():null,querySelectorAll:()=>[],addEventListener:(name,fn)=>{(events[name]||=[]).push(fn)},documentElement:element()}
+ const document={createElement:element,getElementById:id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id)},querySelector:s=>s==='.status'?element():null,querySelectorAll:()=>[],addEventListener:(name,fn)=>{(events[name]||=[]).push(fn)},documentElement:element()}
  const context=vm.createContext({document,console,URLSearchParams,location:{search},setInterval(){},setTimeout(){},clearTimeout(){},matchMedia:()=>({matches:false}),...extras});context.window=context
  const html=fs.readFileSync(require('node:path').join(__dirname,'../preview.html'),'utf8')
  const scripts=[...html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(([,attrs,body])=>{
-  const local=attrs?.match(/src="(utils\/(?:detail-path|attachment-names|home-backgrounds|display-content|catalog)\.js)(?:\?[^"]*)?"/)
+  const local=attrs?.match(/src="(utils\/(?:detail-path|attachment-names|home-backgrounds|display-content|knowledge|catalog)\.js)(?:\?[^"]*)?"/)
   return local ? fs.readFileSync(require('node:path').join(__dirname,'..',local[1]),'utf8') : body
  })
  for(let code of scripts){code=code.replace('  syncCatalog();\n})();','  window.testAPI={PAGES,S,APPS,PRODUCTS,INDUSTRIES,go,frame,marketSingleHtml,marketMultiHtml,saveDraft,restoreDraft,syncCatalog,syncDisplay,syncHomeModules,syncIndustriesFromCloudBase,syncProductsFromCloudBase};\n})();');vm.runInContext(code,context)}
@@ -924,4 +924,40 @@ test('native detail and mobile demo use the same card rules including legacy doc
  const native=read('pages/app-detail/app-detail.wxml')
  assert.match(native,/wx:if="{{articles.length}}">\s*<view class="section-title">相关推文/)
  assert.match(native,/wx:if="{{documents.length \|\| showSinglePage \|\| showAch}}">\s*<view class="section-title">相关资料/)
+})
+
+test('knowledge demo opens the published company article and training files without sample fallback',async()=>{
+ const industries=[{id:'i',name:'电子',subs:[{id:'s',name:'智能手机'}]}]
+ const resources=[
+  {id:'a',title:'ITW 公司简介',kind:'company',body:'<p onclick="evil()">工艺与服务</p>',cover:'https://cdn.example.com/cover.jpg'},
+  {id:'b',title:'操作说明',kind:'manual',industryId:'i',file:'https://cdn.example.com/read.pdf?x=2'},
+  {id:'c',title:'产品演示',kind:'sop',industryId:'i',subId:'s',file:'https://cdn.example.com/test.mp4'}]
+ const calls=[]
+ const cloudbase={init:()=>({callFunction:async opts=>{
+  calls.push(opts.name)
+  return {result:JSON.stringify({ok:true,industries,resources})}
+ }})}
+ const {api,elements,events}=loadPreview('?demo=1&role=certified&tab=kb&type=company',{cloudbase})
+ await new Promise(resolve=>setImmediate(resolve))
+ const body=()=>elements.get('body').innerHTML
+ assert.match(body(),/ITW 公司简介/)
+ assert.match(body(),/cover.jpg/)
+ assert.deepEqual(calls,['getKnowledge'])
+ api.go('kb-article',{id:'a'})
+ assert.match(body(),/<p>工艺与服务<\/p>/)
+ assert.doesNotMatch(body(),/onclick|evil/)
+ api.go('kb-list',{type:'doc'})
+ assert.match(body(),/操作说明/)
+ assert.match(body(),/智能手机/)
+ api.go('kb-doc',{id:'b'})
+ assert.match(body(),/data-act="preview".*read.pdf/)
+ api.go('kb-video',{id:'c'})
+ assert.match(body(),/<video[^>]+test.mp4[^>]+controls/)
+ api.go('search')
+ assert.match(api.PAGES.search.results({kw:'工艺与服务'}),/ITW 公司简介/)
+ api.go('kb-article',{id:'a'})
+ resources.splice(0,1)
+ await events.click[0]({target:{closest:()=>({dataset:{act:'sync'}})}})
+ assert.doesNotMatch(body(),/ITW 公司简介/)
+ assert.match(body(),/下架/)
 })
