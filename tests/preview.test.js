@@ -686,6 +686,21 @@ test('banner check reads only published slides in order, handles photos, clears 
  assert.match(html,/data-act="banner" data-i="0"/)
  rows=[];assert(await api.syncDisplay('banners'));assert(!body.innerHTML.includes('class="banner"'))
 })
+test('brand cards omit product counts while product searches still show totals',()=>{
+ const {api}=loadPreview('?demo=1&role=certified&tab=products')
+ const products=api.PAGES.products
+ const state=products.init({brandName:"Wynn's"})
+ const card=products.results(state)
+ assert.match(card,/data-act="bintro"[^]*?赢驰/)
+ assert.doesNotMatch(card,/\d+\s*个产品/)
+ assert.match(products.results({...state,kw:'MA422'}),/共 [1-9]\d* 个产品/)
+ const read=path=>fs.readFileSync(require('node:path').join(__dirname,'..',path),'utf8')
+ const native=read('pages/products/products.wxml')
+ assert.doesNotMatch(native.split('class="card brand-card"')[1],/brand\.count|个产品/)
+ assert.match(native,/共 {{total}} 个产品/)
+ const mobile=read('itw-mobile-demo.html')
+ assert.doesNotMatch(mobile.split('data-act="bintro"')[1].split('class="g2"')[0],/b\.count|个产品/)
+})
 test('brand matching keeps product identity and series, unmapped names have no stale profile',async()=>{
  const {context,api,elements}=loadPreview('?demo=1&role=certified&check=brands')
  context.cloudbase={init:()=>({callFunction:async({data})=>{

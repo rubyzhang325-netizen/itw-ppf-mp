@@ -1388,7 +1388,7 @@ const mediaFileIds = [
         }
         const { b, series, list } = this.list(st);
         const logo = b.logo ? `<img class="blogo" src="${b.logo}" alt="${esc(b.name)}">` : `<div class="blogo ph">${esc(b.name)}</div>`;
-        const card = `<div class="card cp tap bcard" data-act="bintro">${'<div style="display:flex;align-items:center;gap:10px">' + logo + `<div><div style="font-weight:600">${esc(b.name)} ${esc(b.cn)}</div><div class="mut">${b.count} 个产品</div></div></div>`}
+        const card = `<div class="card cp tap bcard" data-act="bintro">${'<div style="display:flex;align-items:center;gap:10px">' + logo + `<div><div style="font-weight:600">${esc(b.name)} ${esc(b.cn)}</div></div></div>`}
           ${b.intro ? `<div class="bintro ${st.open ? 'open' : ''}">${esc(b.intro)}</div><div class="more">${st.open ? '收起' : '展开品牌介绍'}</div>` : '<div class="mut" style="margin-top:8px">品牌介绍待补充</div>'}</div>`;
         return `<div class="inav-body"><div class="left bleft">${BRANDS.map((x, i) => `<div class="ind brand ${i === st.brand ? 'on' : ''}" data-act="brand" data-i="${i}"><div>${esc(x.name)}${x.cn ? `<small>${esc(x.cn)}</small>` : ''}</div></div>`).join('')}</div><div class="bright"><div class="inav-top"><div class="subs" id="productSeries">${series.length ? series.map((c, i) => `<div class="sub ${i === st.cat ? 'on' : ''}" data-act="cat" data-i="${i}">${esc(c)}</div>`).join('') : '<div class="sub mut">暂无产品</div>'}</div></div><div class="main">${card}<div class="g2">${list.map(p => tile(p, p.series + ' · ' + p.skus.length + ' 个规格')).join('')}</div></div></div></div>`;
       } },

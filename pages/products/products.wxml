@@ -37,7 +37,6 @@
               <image wx:if="{{brand.logo}}" class="logo" src="{{brand.logo}}" binderror="onLogoError" data-src="{{brand.logo}}" mode="aspectFit" />
               <view class="brand-t">
                 <view class="brand-name">{{brand.name}} <text wx:if="{{brand.cn}}">{{brand.cn}}</text></view>
-                <view class="muted">{{brand.count}} 个产品</view>
               </view>
             </view>
             <view wx:if="{{brand.intro}}" class="brand-intro {{introOpen ? 'open' : ''}}">{{brand.intro}}</view>
