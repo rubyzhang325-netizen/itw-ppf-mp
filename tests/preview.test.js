@@ -551,3 +551,25 @@ test('file name demonstration makes the offline example explicit',async()=>{
  assert.match(html,/>ITW-有声播放测试.mp4</)
  assert.match(html,/>ITW-应用附件预览示例.pdf</)
 })
+
+test('dealer demo starts with the application, retains all fields and returns home',async()=>{
+ const {api,elements,events}=loadPreview('?demo=1&role=certified&check=dealer')
+ assert.equal(api.S.stack.at(-1).page,'dealer')
+ const html=elements.get('body').innerHTML
+ assert.doesNotMatch(html,/经销商政策|支持政策与考核要求/)
+ assert.match(html,/成为经销商申请<\/div>\s*<form id="dealerform"/)
+ for(const field of ['name','phone','company','title','industrySelections','brandsProducts','resources']){
+  assert.ok(html.includes('name="'+field+'"'))
+ }
+ assert.match(html,/提交申请/)
+ await events.click[0]({target:{closest:()=>({dataset:{act:'back'}})}})
+ assert.equal(api.S.stack.at(-1).page,'index')
+ assert.equal(loadPreview('?check=dealer').api.S.stack.at(-1).page,'index')
+})
+test('native and legacy mobile dealer pages omit the policy and retain the submit control',()=>{
+ for(const path of ['pages/dealer/dealer.wxml','itw-mobile-demo.html']){
+  const page=fs.readFileSync(require('node:path').join(__dirname,'..',path),'utf8')
+  assert.doesNotMatch(page,/经销商政策|支持政策与考核要求/)
+  assert.match(page,/成为经销商申请[\s\S]*提交申请/)
+ }
+})

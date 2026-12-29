@@ -2597,7 +2597,9 @@ const mediaFileIds = [
     });
   }
   const initialQuery = demoApplication || CLIENT_PARAMS.get('q')?.trim().slice(0, 100);
-  if (backDemo) {
+  if (CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'dealer') {
+    S.stack.push(frame('dealer'));
+  } else if (backDemo) {
     const searchFrame = frame('search');
     searchFrame.ps.kw = '智能穿戴设备密封与防护解决方案(test)';
     searchFrame.pendingBackDemo = true;
