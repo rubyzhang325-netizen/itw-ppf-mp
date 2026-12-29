@@ -937,7 +937,7 @@ test('knowledge demo opens the published company article and training files with
   calls.push(opts.name)
   return {result:JSON.stringify({ok:true,industries,resources})}
  }})}
- const {api,elements,events}=loadPreview('?demo=1&role=certified&tab=kb&type=company',{cloudbase})
+ const {api,elements,events}=loadPreview('?demo=1&role=certified&tab=kb&type=company',{cloudbase,console:{warn(){},error(){},log(){}}})
  await new Promise(resolve=>setImmediate(resolve))
  const body=()=>elements.get('body').innerHTML
  assert.match(body(),/ITW 公司简介/)
@@ -954,7 +954,10 @@ test('knowledge demo opens the published company article and training files with
  api.go('kb-video',{id:'c'})
  assert.match(body(),/<video[^>]+test.mp4[^>]+controls/)
  api.go('search')
- assert.match(api.PAGES.search.results({kw:'工艺与服务'}),/ITW 公司简介/)
+ await api.syncCatalog()
+ const found=api.PAGES.search.results({kw:'工艺与服务'})
+ assert.match(found,/ITW 公司简介/)
+ assert.doesNotMatch(found,/数据未完整|正在读取|无法搜索/)
  api.go('kb-article',{id:'a'})
  resources.splice(0,1)
  await events.click[0]({target:{closest:()=>({dataset:{act:'sync'}})}})

@@ -1585,10 +1585,10 @@ const mediaFileIds = [
   function kbTiles(items,page) {
     const company = page === 'kb-article', video = page === 'kb-video';
     return items.map(x => {
-      const visual = x.cover ? `<img src="${esc(x.cover)}" alt="" style="display:block;width:100%;aspect-ratio:16/9;object-fit:cover">` :
+      const visual = x.cover ? `<img src="${esc(x.cover)}" alt="" style="display:block;width:100%;${company ? 'height:auto' : 'aspect-ratio:16/9;object-fit:cover'}">` :
         `<div class="ph" style="height:105px"><b>${video ? '▶ ' : ''}${x.kind}</b></div>`;
       return `<div class="tile tap" data-go="${page}" data-q='{"id":"${x.id}"}'>${visual}
-        <div class="tt">${esc(x.title)}</div><div class="ts">${company ? esc(x.summary) : x.kind + (x.allSubs ? ' · 行业通用' : '')}</div></div>`;
+        <div class="tt">${esc(x.title)}</div><div class="ts">${company ? esc(x.summary) + (x.content.length>x.summary.length ? '…' : '') : x.kind + (x.allSubs ? ' · 行业通用' : '')}</div></div>`;
     }).join('');
   }
   function kbDetail(st,q,page,items) {
@@ -1865,8 +1865,12 @@ const mediaFileIds = [
       },
       results(st) {
         if (!st.kw) return `<div class="st">热门搜索</div><div style="display:flex;flex-wrap:wrap;gap:8px">${['Devcon', '得复康', '润滑油', '风能', '手册'].map(h => `<button style="border:0;background:#fff;border-radius:999px;padding:5px 14px;font:inherit;font-size:13px;cursor:pointer;color:#1f1f1f" data-act="hot" data-k="${h}">${h}</button>`).join('')}</div>`;
-        const status = searchStatus ? '<p role="status" class="mut">' + searchStatus + '</p>' : '';
         const groups = searchEngine.search({PRODUCTS,BRANDS,APPS,...library(),FAQ},st.kw).filter(g=>g.count);
+        // A catalog failure does not make independently loaded library records unavailable.
+        const libraryOnly = groups.length && groups.every(g=>g.list.every(r=>kbActive(r.page)));
+        const notice = searchDemo ? searchStatus : libraryOnly ? '' : searchStatus ?
+          (searchStatus.startsWith('正在') ? '正在搜索产品和应用…' : '部分产品和应用暂时无法搜索，请稍后重试。') : '';
+        const status = notice ? '<p role="status" class="mut">' + notice + '</p>' : '';
         if(!groups.length)return status || `<div class="empty">没有找到“${esc(st.kw)}”相关内容</div>`;
         const limit=st.limit||20;
         return status + groups.map(g=>`<div class="st">${g.name} <span class="mut">${g.count}</span></div>${g.list.slice(0,limit).map(r=>`<div class="card cp tap" data-act="search-result" data-access="${esc(r.access)}" data-page="${r.page}" data-id="${esc(r.id)}"><div>${esc(r.title)}</div><div class="mut">${esc(r.sub)}${can(r.access)?'':' · 🔒'}</div></div>`).join('')}${g.count>limit?'<button class="btnp" data-act="more-search">加载更多</button>':''}`).join('');
