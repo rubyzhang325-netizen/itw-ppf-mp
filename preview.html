@@ -1250,6 +1250,17 @@ const mediaFileIds = [
       contentState[content] = '未能更新云端内容，显示上次或本地版本';
     }
     if (cur().page === (isBanner ? 'index' : 'products') && !cur().ps?.kw) render();
+    if (!isBanner && cur().page === 'product-detail') {
+      const logo = document.querySelector('.detail-brand-logo');
+      const p = byId(PRODUCTS, cur().q.id) || PRODUCTS[0];
+      const brand = p && window.itwDisplay.profile(brandOf(p.brand) || {}, profiles);
+      if (logo && brand) {
+        logo.dataset.fallback = brand.remoteLogo ? brand.originalLogo : '';
+        logo.hidden = !brand.logo;
+        if (brand.logo) logo.src = brand.logo;
+        else logo.removeAttribute('src');
+      }
+    }
     return ok;
   }
   function bannerHtml() {
@@ -1270,7 +1281,7 @@ const mediaFileIds = [
       img.hidden = true;
       if (bannerCheck && $('banner-check')) $('banner-check').textContent = contentState.banners + ' · 图片加载失败';
     }
-    if (img.classList?.contains?.('blogo')) {
+    if (img.classList?.contains?.('blogo') || img.classList?.contains?.('detail-brand-logo')) {
       if (img.dataset.fallback) { const url=img.dataset.fallback; delete img.dataset.fallback; img.src=url; }
       else img.hidden=true;
       if (brandCheck && $('brand-check')) $('brand-check').textContent=contentState.brands+' · 图片加载失败';
@@ -1666,14 +1677,14 @@ const mediaFileIds = [
 
     'product-detail': { title: '产品库', ppt: '7', access: 'registered', vis: () => can('registered') ? ['all', '所有用户可见'] : ['no', '无权限用户的进入界面'],
       render(st, q) {
-        const p = byId(PRODUCTS, q.id) || PRODUCTS[0], b = brandOf(p.brand);
+        const p = byId(PRODUCTS, q.id) || PRODUCTS[0], b = window.itwDisplay.profile(brandOf(p.brand) || {}, profiles);
         const crumb = [p.brandName, p.series, p.name].join(' > ');
         st.fav = { type: 'product', id: p.id, title: p.name, sub: crumb, page: 'product-detail', q };
         st.consult = 'inquiry'; st.consultQ = { tab: 0, product: p.id };
         const txt = t => `<div style="color:#555;line-height:1.7;font-size:13px;white-space:pre-wrap">${esc(t)}</div>`;
         return `${trail(st, 'product-detail', p, p.name)}<div class="pad">
           <div class="card ph" style="height:220px;flex-direction:column">产品图<span class="mut">${esc(p.skus[0] && p.skus[0].img || '')}（图片待 ITW 提供）</span></div>
-          <div class="card cp"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">${b.logo ? `<img src="${b.logo}" style="height:22px;max-width:70px;object-fit:contain">` : ''}<span class="mut">${esc(b.name + ' ' + b.cn)} · ${esc(p.series)}</span>${p.isNew ? '<span class="tagx" style="background:#8A1538;color:#fff">新品</span>' : ''}</div>
+          <div class="card cp"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><img class="detail-brand-logo" alt="${esc(b.name)}" data-fallback="${esc(b.remoteLogo ? b.originalLogo : '')}" ${b.logo ? `src="${esc(b.logo)}"` : 'hidden'} style="height:22px;max-width:70px;object-fit:contain"><span class="mut">${esc(b.name + ' ' + b.cn)} · ${esc(p.series)}</span>${p.isNew ? '<span class="tagx" style="background:#8A1538;color:#fff">新品</span>' : ''}</div>
             <div style="font-size:17px;font-weight:600;margin-bottom:6px">${esc(p.name)}</div>
             <div class="pst">产品概述</div>${txt(p.intro || '待补充')}
             ${p.usage ? `<div class="pst">使用方法和用途</div>${txt(p.usage)}` : ''}</div>
@@ -2697,9 +2708,9 @@ const mediaFileIds = [
         go('app-detail',{id:item.id});
       }
     } else if (apps && products) openDemoApplication();
-    if (bannerCheck && cur().page === 'index') return banners;
+    if (cur().page === 'index') return bannerCheck ? banners : homeDemo ? home : home && banners;
     if (brandCheck && cur().page === 'products') return brands;
-    if (homeDemo && cur().page === 'index') return home;
+
     return (checkingAudio || checkingAttachments) ? apps : apps && products;
   }
 

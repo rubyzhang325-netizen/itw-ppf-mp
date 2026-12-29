@@ -1,3 +1,4 @@
+const display = require('../../utils/display-content')
 const auth = require('../../utils/auth')
 const mock = require('../../utils/mock')
 const media = require('../../utils/resources')
@@ -25,11 +26,31 @@ Page({
   },
 
   onShow() {
-    if (this.cloudId !== undefined) return catalogLinks.showDetail(this, 'product', this.cloudId)
+    const request = this.profileRequest = {}
+    const profiles = display.load(wx.cloud, 'brands').catch(() => null)
+    if (this.cloudId !== undefined) {
+      this.setData({b:null})
+      return Promise.all([catalogLinks.showDetail(this, 'product', this.cloudId),profiles]).then(([,data])=>{
+        const name = this.data.cloudItem?.brandName
+        if (this.profileRequest === request && name) {
+          const local = mock.BRANDS.find(brand => brand.name.toLowerCase() === name.toLowerCase())
+          this.setData({b:display.profile(local || {name}, data)})
+        }
+      })
+    }
+    profiles.then(data => {
+      if (this.profileRequest === request && data) this.setData({b:display.profile(mock.findBrand(this.data.p.brand),data)})
+    })
     this.setData({ lock: auth.lockFor(this.data.p.access), videos:media.productVideos(this.data.p,auth.can).primary, additionalVideos:media.productVideos(this.data.p,auth.can).additional }) },
+  onLogoError(e) {
+    const brand = this.data.b
+    if (brand && e.currentTarget.dataset.src === brand.logo) {
+      this.setData({'b.logo':brand.remoteLogo ? brand.originalLogo : '', 'b.remoteLogo':false})
+    }
+  },
   toConsult() { wx.navigateTo({ url: this.data.consultUrl }) },
-  onHide() { this.catalogRequest = null },
-  onUnload() { this.catalogRequest = null },
+  onHide() { this.catalogRequest = null; this.profileRequest = null },
+  onUnload() { this.catalogRequest = null; this.profileRequest = null },
   onVideoError() { wx.showToast({title:'视频暂时无法播放，请稍后重试',icon:'none'}) },
   onShareAppMessage() {
     if (this.data.cloudMode) return this.data.cloudItem

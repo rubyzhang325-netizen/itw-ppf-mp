@@ -1,13 +1,17 @@
 <import src="../../utils/catalog-links.wxml" />
 <detail-path wx:if="{{!lock && (cloudMode ? cloudItem : p)}}" kind="product-detail" record="{{cloudMode ? cloudItem : p}}" />
-<template wx:if="{{cloudMode}}" is="cloud-detail" data="{{item:cloudItem,loading:cloudLoading,error:cloudError,lock:lock}}" />
+<view wx:if="{{cloudMode && cloudItem && b.logo && !lock}}" class="container brand-row">
+  <image class="logo" src="{{b.logo}}" mode="aspectFit" binderror="onLogoError" data-src="{{b.logo}}" />
+  <text class="muted">{{b.name}}</text>
+</view>
+<template wx:if="{{cloudMode}}"  is="cloud-detail" data="{{item:cloudItem,loading:cloudLoading,error:cloudError,lock:lock}}" />
 <block wx:else>
 <view class="container {{lock ? 'blurred' : ''}}">
   <!-- 产品图：表里给的是文件名（如 30000.jpg），图片由 ITW 另行提供后上传到云存储 -->
   <view class="card ph pic">产品图 {{p.skus[0].img}}</view>
   <view class="card card-pad">
     <view class="brand-row">
-      <image wx:if="{{b.logo}}" class="logo" src="{{b.logo}}" mode="aspectFit" />
+      <image wx:if="{{b.logo}}" class="logo" src="{{b.logo}}" mode="aspectFit" binderror="onLogoError" data-src="{{b.logo}}" />
       <text class="muted">{{b.name}} {{b.cn}} · {{p.series}}</text>
       <text wx:if="{{p.isNew}}" class="tag new">新品</text>
     </view>

@@ -663,6 +663,8 @@ test('brand matching keeps product identity and series, unmapped names retain lo
  assert(await api.syncDisplay('brands'))
  const html=elements.get('body').innerHTML
  assert.match(html,/Devcon 已匹配/);assert.match(html,/云端中文介绍/);assert.match(html,/https:\/\/test\/logo.png/)
+ const detail=api.PAGES['product-detail'].render({}, {id:api.PRODUCTS.find(p=>p.brand==='devcon').id})
+ assert.match(detail,/class="detail-brand-logo"[^>]+https:\/\/test\/logo.png/)
  const p=api.PAGES.products
  const other=p.results({...api.S.stack[0].ps,brand:1})
  assert(!other.includes('云端中文介绍'));assert(!other.includes('https://test/logo.png'))
