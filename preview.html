@@ -235,7 +235,6 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); fon
 .mod:not(.has-photo) .module-shade, .mod.has-photo::after { display:none }
 .mod.has-photo .ms { color:#555 }
 .module-shade { position:absolute; inset:0; background:linear-gradient(180deg,rgba(255,255,255,.08) 15%,rgba(255,255,255,.88) 70%,#fff); }
-.home-check { margin:12px 16px 0; padding:10px 12px; border-radius:10px; background:#fff; font-size:13px; line-height:1.6; color:#5b1830; }
 .mod:active { transform: scale(.98); }
 .mi { width: 42px; height: 42px; border-radius: 12px; display: flex; align-items: center; justify-content: center; margin-bottom: 12px; background: var(--tint); }
 .mi svg { width: 21px; height: 21px; stroke: var(--c); }
@@ -641,8 +640,8 @@ const HOME = {
     // 工业电商：首页改为乐语小程序，AppID/path 待提供；旧商城配置仅为历史通用页。
     { key: 'mall', name: '工业电商', sub: '在线选购', icon: 'mall', color: '#2e7d32', tint: '#e7f3e8', access: 'public', visible: true, badge: '乐语小程序', badgeType: 'ext', link: { type: 'miniprogram', name: '乐语小程序', appId: '', path: '' } },
     // 以下两个是 PPT 首页第二屏“未来可以增加更多模块”的示例
-    { key: 'faq', name: '常见问题库', sub: '检索 · 分类 · 提问', icon: 'faq', color: '#6d4c41', tint: '#f1ebe8', access: 'registered', visible: true, badge: '新增示例', badgeType: 'new', link: { type: 'page', url: '/pages/faq/faq' } },
-    { key: 'event', name: '活动专题', sub: '后台用控件搭建的页面', icon: 'event', color: '#455a64', tint: '#e9eef0', access: 'public', visible: true, badge: '新增示例', badgeType: 'new', link: { type: 'custom', id: 'event2026' } }
+    { key: 'faq', name: '常见问题库', sub: '检索 · 分类 · 提问', icon: 'faq', color: '#6d4c41', tint: '#f1ebe8', access: 'registered', visible: true, link: { type: 'page', url: '/pages/faq/faq' } },
+    { key: 'event', name: '活动专题', sub: '技术交流与行业活动', icon: 'event', color: '#455a64', tint: '#e9eef0', access: 'public', visible: true, link: { type: 'custom', id: 'event2026' } }
   ]
 }
 
@@ -1227,7 +1226,6 @@ const mediaFileIds = [
     { title: '活动专题｜2026 技术交流会报名中', sub: '11月18日 · 苏州', bg: 'linear-gradient(120deg,#6c0a2c 0%,#a8325e 60%,#c75a7c 100%)', custom: 'event2026' }
   ];
   let BANNERS = DEFAULT_BANNERS, profiles = new Map();
-  const contentState = { banners:'正在读取轮播图…', brands:'正在读取品牌资料…' };
   const contentRequests = { banners:0, brands:0 };
   async function syncDisplay(content) {
     const request = ++contentRequests[content];
@@ -1239,15 +1237,12 @@ const mediaFileIds = [
       if (isBanner) {
         BANNERS = window.itwDisplay.withStyle(data, DEFAULT_BANNERS);
         S.banner = 0;
-        contentState.banners = 'CloudBase · ' + data.length + ' 张轮播 · 已配置图片 ' + data.filter(b=>b.imageConfigured).length + ' 张';
       } else {
         profiles = data;
-        contentState.brands = 'CloudBase · ' + data.size + ' 条品牌资料';
       }
       ok = true;
     } catch (_) {
       if (request !== contentRequests[content]) return false;
-      contentState[content] = '未能更新云端内容，显示上次或本地版本';
     }
     if (cur().page === (isBanner ? 'index' : 'products') && !cur().ps?.kw) render();
     if (!isBanner && cur().page === 'product-detail') {
@@ -1277,14 +1272,16 @@ const mediaFileIds = [
   }
   document.addEventListener('error', e => {
     const img = e.target;
+    if (img.classList?.contains?.('module-bg')) {
+      img.hidden = true;
+      img.parentElement?.classList.remove('has-photo');
+    }
     if (img.classList?.contains?.('banner-img')) {
       img.hidden = true;
-      if (bannerCheck && $('banner-check')) $('banner-check').textContent = contentState.banners + ' · 图片加载失败';
     }
     if (img.classList?.contains?.('blogo') || img.classList?.contains?.('detail-brand-logo')) {
       if (img.dataset.fallback) { const url=img.dataset.fallback; delete img.dataset.fallback; img.src=url; }
       else img.hidden=true;
-      if (brandCheck && $('brand-check')) $('brand-check').textContent=contentState.brands+' · 图片加载失败';
     }
   },true);
   // 线性图标（与小程序 images/icons/*.svg 相同）
@@ -1355,18 +1352,20 @@ const mediaFileIds = [
     new URLSearchParams(window.location.search);
 
   let searchStatus = '';
-  const bannerCheck = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'banners';
-  const brandCheck = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'brands';
-  const homeDemo = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'home';
+  // Preserve old brand links as navigation only.
+  const startAtProducts = CLIENT_PARAMS.get('demo') === '1' &&
+    (CLIENT_PARAMS.get('tab') === 'products' || CLIENT_PARAMS.get('check') === 'brands');
   const homeDefaults = new Map(homeConfig.HOME.modules.map(m => [m.key, m]));
-  let homeStatus = '正在读取 CloudBase 首页模块…';
+  // Only replace known staging captions. Keep all editorial changes.
+  const placeholderSub = new Map([
+    ['products', '产品库解释'], ['inquiry', '后台联动测试'], ['event', '后台用控件搭建的页面']
+  ]);
   let homeRequest = 0;
-  let homeSource = '';
   async function fetchHomeModules(client) {
     try {
       const payload = cloudFunctionPayload(await client.callFunction({ name: 'getHomeModules', data: {}, parse: true }));
       if (payload.ok && Array.isArray(payload.modules) && payload.modules.every(m => m && 'backgroundImageFile' in m)) {
-        return { source: '云函数', rows: payload.modules };
+        return payload.modules;
       }
     } catch (_) {
       // 控制台云函数不可用时，仅通过当前访客已有的数据模型权限读取首页展示字段。
@@ -1378,60 +1377,32 @@ const mediaFileIds = [
       filter: { where: { visible: { $eq: true } } }, pageSize:100, pageNumber:1, getCount:false
     });
     if (result.error || !Array.isArray(result.data?.records)) throw new Error('Home modules unavailable');
-    return { source: '数据模型', rows: result.data.records.map(m => ({
+    return result.data.records.map(m => ({
       ...m, link: { type:m.linkType, url:m.linkUrl, id:m.linkTargetId, appId:m.linkAppId, path:m.linkPath, name:m.linkName }
-    })) };
+    }));
   }
-
-
-  function updateHomeStatus() {
-    if (!homeDemo || cur().page !== 'index' || !$('home-check')) return;
-    const modules = homeConfig.homeModules();
-    const configured = modules.filter(m => m.imageConfigured);
-    const images = Array.from(document.querySelectorAll('.mods .module-bg'));
-    const loaded = images.filter(img => img.complete && img.naturalWidth > 0).length;
-    const failed = configured.filter(m => !m.backgroundImage).map(m => m.name)
-      .concat(images.filter(img => img.complete && !img.naturalWidth).map(img => img.dataset.name));
-    const details = configured.length
-      ? '背景图已显示 ' + loaded + '/' + configured.length + ' 张' + (failed.length ? ' · 加载失败 ' + failed.join('、') : '')
-      : '暂无已配置的背景图';
-    $('home-check').textContent = homeStatus || 'CloudBase ' + homeSource + '已连接 · ' + modules.length + ' 个模块 · ' + details;
-  }
-
-  for (const event of ['load','error']) document.addEventListener(event, e => {
-    const img = e.target;
-    if (!img.classList?.contains?.('module-bg')) return;
-    if (event === 'error') {
-      img.hidden = true;
-      img.parentElement?.classList.remove('has-photo');
-    }
-    updateHomeStatus();
-  }, true);
 
   async function syncHomeModules() {
     const request = ++homeRequest;
-    homeStatus = '正在读取 CloudBase 首页模块…';
-    updateHomeStatus();
     try {
       const client = connectCloudBase();
       if (!client) throw new Error('CloudBase unavailable');
       const result = await fetchHomeModules(client);
-      const rows = result.rows.filter(m => m && m.key && m.name && m.visible !== false);
+      const rows = result.filter(m => m && m.key && m.name && m.visible !== false);
       const modules = await window.itwHomeImages.resolve(rows, options => client.getTempFileURL(options));
       if (request !== homeRequest) return false;
       homeConfig.HOME.modules = modules.map(m => {
         const local = homeDefaults.get(m.key) || {};
-        return { ...local, ...m, access: local.access || 'registered', link: m.link?.type ? m.link : local.link || {} };
+        const sub = placeholderSub.get(m.key) === String(m.sub || '').trim() ? local.sub : m.sub ?? local.sub;
+        return { ...local, ...m, sub, access: local.access || 'registered', link: m.link?.type ? m.link : local.link || {} };
       });
-      homeSource = result.source;
-      homeStatus = '';
     } catch (error) {
       if (request !== homeRequest) return false;
-      homeStatus = '未能读取 CloudBase 首页，当前显示备用内容。请点右上角刷新。';
       console.warn('CloudBase home modules synchronization failed:', error);
+      return false;
     }
     if (cur().page === 'index') render();
-    return !homeStatus;
+    return true;
   }
 
   const backDemo = CLIENT_PARAMS.get('demo') === '1' && CLIENT_PARAMS.get('check') === 'back';
@@ -1538,10 +1509,9 @@ const mediaFileIds = [
         // [key, 名称, 说明, 主色, 浅底]；模块顺序和内容来自后台配置
         const MODS = homeConfig.homeModules();
         const guest = S.user.role === 'guest';
-        const badge = k => k === 'apps' ? '<span class="mbadge">可预览</span>' : k === 'mall' ? '<span class="mbadge ext">外部商城</span>' : (k === 'event' || (k === 'faq' && !guest)) ? '<span class="mbadge new">新增示例</span>' : guest ? `<span class="mbadge">${svg('lock')}注册</span>` : '';
-        return `${bannerHtml()}${bannerCheck ? '<div id="banner-check" class="home-check">'+esc(contentState.banners)+'</div>' : ''}
+        const badge = k => k === 'apps' ? '<span class="mbadge">可预览</span>' : k === 'mall' ? '<span class="mbadge ext">外部商城</span>' : guest && k !== 'event' ? `<span class="mbadge">${svg('lock')}注册</span>` : '';
+        return `${bannerHtml()}
           ${guest ? `<div class="notice" data-go="register" data-q='{"role":"member"}'><span>注册会员，解锁全部专属服务</span><b>去注册</b></div>` : ''}
-          ${homeDemo ? '<div id="home-check" class="home-check" role="status"></div>' : ''}
           <div class="mods">${MODS.map(m => `<div class="mod${m.backgroundImage ? ' has-photo' : ''}" style="--c:${esc(m.color)};--tint:${esc(m.tint)};background:${esc(m.background || '#fff')}" data-act="module" data-k="${esc(m.key)}">${m.backgroundImage ? `<img class="module-bg" data-name="${esc(m.name)}" src="${esc(m.backgroundImage)}" alt=""><div class="module-shade"></div>` : ''}<div class="mi">${svg(m.icon) || ''}</div><div class="mn">${esc(m.name)}</div><div class="ms">${esc(m.sub)}</div>${badge(m.key)}</div>`).join('')}</div>`;
       } },
 
@@ -1669,8 +1639,7 @@ const mediaFileIds = [
         }
         const { b, series, list } = this.list(st);
         const logo = b.logo ? `<img class="blogo" data-fallback="${esc(b.remoteLogo ? b.originalLogo : '')}" src="${esc(b.logo)}" alt="${esc(b.name)}">` : `<div class="blogo ph">${esc(b.name)}</div>`;
-        const check = brandCheck ? '<div id="brand-check" class="home-check">'+esc(contentState.brands)+(b.remoteProfile ? ' · '+esc(b.name)+' 已匹配'+(b.remoteLogo ? ' · 云端图片' : b.imageConfigured ? ' · 图片解析失败' : ' · 沿用原图') : ' · 沿用原资料')+'</div>' : '';
-        const card = check + `<div class="card cp tap bcard" data-act="bintro">${'<div style="display:flex;align-items:center;gap:10px">' + logo + `<div><div style="font-weight:600">${esc(b.name)} ${esc(b.cn)}</div></div></div>`}
+        const card = `<div class="card cp tap bcard" data-act="bintro">${'<div style="display:flex;align-items:center;gap:10px">' + logo + `<div><div style="font-weight:600">${esc(b.name)} ${esc(b.cn)}</div></div></div>`}
           ${b.intro ? `<div class="bintro ${st.open ? 'open' : ''}">${esc(b.intro)}</div><div class="more">${st.open ? '收起' : '展开品牌介绍'}</div>` : '<div class="mut" style="margin-top:8px">品牌介绍待补充</div>'}</div>`;
         return `<div class="inav-body"><div class="left bleft">${BRANDS.map((x, i) => `<div class="ind brand ${i === st.brand ? 'on' : ''}" data-act="brand" data-i="${i}"><div>${esc(x.name)}${x.cn ? `<small>${esc(x.cn)}</small>` : ''}</div></div>`).join('')}</div><div class="bright"><div class="inav-top"><div class="subs">${series.length ? series.map((c, i) => `<div class="sub ${i === st.cat ? 'on' : ''}" data-act="cat" data-i="${i}">${esc(c)}</div>`).join('') : '<div class="sub mut">暂无产品</div>'}</div></div><div class="main">${card}<div class="g2">${list.map(p => tile(p, p.series + ' · ' + p.skus.length + ' 个规格')).join('')}</div></div></div></div>`;
       } },
@@ -1878,7 +1847,6 @@ const mediaFileIds = [
       render() {
         const prods = ['p131', 'p132', 'p1', 'p29'].map(id => byId(PRODUCTS, id));
         return `<div class="pad">
-          <div class="tipbar">这个页面由后台的预制控件拼成（图片、图文、入口宫格、视频、产品卡片、PDF、按钮），新增或调整这类页面不用改代码、不用重新提审。</div>
           <div class="card ph" style="height:170px;font-size:14px">活动主视觉</div>
           <div class="card cp"><div style="font-size:17px;font-weight:600;margin-bottom:6px">2026 ITW PPF 技术交流会</div><div style="color:#555;line-height:1.8;font-size:13px">时间：2026年11月18日<br>地点：苏州<br>内容：新品发布、行业应用案例分享、现场施工演示（测试内容）。</div></div>
           <div class="st">快速入口</div><div style="display:flex;gap:8px;margin-bottom:12px">${[['风能方案', 'apps'], ['产品库', 'products']].map(e => `<div class="card cp tap" style="flex:1;margin:0;text-align:center;color:#8A1538;font-weight:600" data-tab="${e[1]}">${e[0]}</div>`).join('')}<div class="card cp tap" style="flex:1;margin:0;text-align:center;color:#8A1538;font-weight:600" data-act="article" data-t="往期回顾">往期回顾</div></div>
@@ -2121,7 +2089,7 @@ const mediaFileIds = [
     const teaser = !S.lock && S.user.role === 'guest' && ['apps','products'].includes(f.page);
     const lock = S.lock || (teaser ? lockFor('registered') : P.previewGate ? null : pageLock);
     $('nav').classList.toggle('dark', !!P.dark); document.querySelector('.status').classList.toggle('dark', !!P.dark);
-    $('nav').innerHTML = `${S.stack.length > 1 ? '<button class="back" data-act="back" aria-label="返回">‹</button>' : ''}${historyMenu(f.page)}<span>${esc(cur().q.nav || P.title)}</span><button class="sync" data-act="sync" aria-label="刷新后台数据">↻</button><span class="capsule">••• | ◎</span>`;
+    $('nav').innerHTML = `${S.stack.length > 1 ? '<button class="back" data-act="back" aria-label="返回">‹</button>' : ''}${historyMenu(f.page)}<span>${esc(cur().q.nav || P.title)}</span><button class="sync" data-act="sync" aria-label="刷新内容">↻</button><span class="capsule">••• | ◎</span>`;
     const html = P.render.call(P, f.ps, f.q);
     const hasBar = P.actionBar && !pageLock;
     const body = $('body');
@@ -2130,7 +2098,6 @@ const mediaFileIds = [
     const localNote = backDemo && catalogUnavailable && f.page === 'app-detail'
       ? '<div class="mut" style="padding:6px 16px;background:#fff1db;color:#754719">云端未连接，当前为本地导航示例</div>' : '';
     body.innerHTML = localNote + sampleNotice + `<div class="${teaser ? 'library-peek' : lock ? 'blurred' : ''}">${html}</div>`;
-    if (homeDemo && f.page === 'index') updateHomeStatus();
     body.scrollTop = scrollTop ? 0 : top;
     // Keep long category and brand lists aligned with the selected breadcrumb.
     for (const el of document.querySelectorAll('#body .subs .sub.on, #body .left .ind.on')) {
@@ -2200,7 +2167,7 @@ const mediaFileIds = [
   const syncButton = document.querySelector('.nav .sync');
   if (syncButton) syncButton.disabled = false;
 
-  return toast(synced ? '内容已更新' : '读取后台失败，请稍后重试');
+  return toast(synced ? '内容已更新' : '内容暂时无法更新，请稍后重试');
 }
       case 'module': {
         const m=homeConfig.homeModules().find(m=>m.key===d.k);if(!m)return;
@@ -2394,13 +2361,10 @@ const mediaFileIds = [
         }
 
         if (result.duplicate) {
-          return modal('咨询已提交', '系统识别到相同咨询，未重复创建记录。');
+          return modal('咨询已提交', '您已提交过相同的咨询，无需重复提交。');
         }
 
-        return modal(
-          '提交成功',
-          `咨询已保存到 CloudBase 后台。记录状态：${result.status || 'new'}；通知状态：${result.notificationStatus || 'pending'}。`
-        );
+        return modal('提交成功', '您的咨询已提交。');
       } catch (error) {
         console.error('CloudBase inquiry submission failed:', error);
         return err(error.message || '提交失败，请稍后重试');
@@ -2708,13 +2672,13 @@ const mediaFileIds = [
         go('app-detail',{id:item.id});
       }
     } else if (apps && products) openDemoApplication();
-    if (cur().page === 'index') return bannerCheck ? banners : homeDemo ? home : home && banners;
-    if (brandCheck && cur().page === 'products') return brands;
+    if (cur().page === 'index') return home && banners;
+    if (startAtProducts && cur().page === 'products') return brands;
 
     return (checkingAudio || checkingAttachments) ? apps : apps && products;
   }
 
-  S.stack = [brandCheck ? frame('products',{brand:'devcon'}) : frame(appsDemo ? 'apps' : 'index')];
+  S.stack = [startAtProducts ? frame('products',{brand:'devcon'}) : frame(appsDemo ? 'apps' : 'index')];
   // 仅在验收链接中手动选择样例后使用。与线上记录隔离，沿用同一个搜索引擎和详情页。
   if (sampleMode) {
     const ind = INDUSTRIES.find(i => i.id === 'traffic');

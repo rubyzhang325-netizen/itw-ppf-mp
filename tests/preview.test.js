@@ -574,6 +574,37 @@ test('native and legacy mobile dealer pages omit the policy and retain the submi
  }
 })
 
+function assertCustomerView(html){
+ assert.doesNotMatch(html,/CloudBase|(?:home|banner|brand)-check|已配置图片|已匹配|沿用原资料|新增示例|后台用控件|后台联动测试|产品库解释/)
+}
+test('customer links and old review links keep navigation without diagnostics',()=>{
+ for (const role of ['guest','certified']){
+  for(const route of ['', '&check=home&v=7b4560d', '&check=banners&v=cfe89b3','&check=brands&v=cfe89b3','&tab=products']){
+   const {api,elements}=loadPreview('?demo=1&role='+role+route)
+   const products=/brands|products/.test(route)
+   assert.equal(api.S.user.role,role)
+   assert.equal(api.S.stack[0].page,products?'products':'index')
+   const html=elements.get('body').innerHTML
+   assertCustomerView(html)
+   if(!products){
+    assert.match(html,/class="mods"/)
+    assert.equal(html.includes('去注册'),role==='guest')
+   }else if(role==='certified') assert.match(html,/Devcon/)
+  }
+ }
+})
+test('home replaces only known staging labels and retains updated content',async()=>{
+ const {api,context,elements}=loadPreview('?demo=1&role=certified')
+ const modules=[{key:'products',name:'产品库',sub:'产品库解释'},{key:'event',name:'活动专题',sub:'后台用控件搭建的页面'},{key:'inquiry',name:'需求咨询',sub:'后台联动测试'}]
+ context.cloudbase={init:()=>({callFunction:async()=>({result:{ok:true,modules:modules.map(m=>({...m,backgroundImageFile:''}))}})})}
+ assert(await api.syncHomeModules())
+ const body=elements.get('body')
+ assertCustomerView(body.innerHTML)
+ assert.match(body.innerHTML,/品牌 · 系列 · 规格/)
+ modules[0].sub='查找热门产品'
+ assert(await api.syncHomeModules())
+ assert.match(body.innerHTML,/查找热门产品/)
+})
 test('home reads live uploads independently of product queries, then clears a removed photo',async()=>{
  const {api,context,elements}=loadPreview('?demo=1&role=certified&check=home')
  let file='cloud://bucket/photo.jpg'
@@ -597,22 +628,23 @@ test('home reads live uploads independently of product queries, then clears a re
  assert.match(body.innerHTML,/https:\/\/test\/a.jpg\?t=1&amp;x=2/)
  assert.equal(body.innerHTML.match(/class="module-bg"/g).length,1)
  assert(!body.innerHTML.includes('隐藏'))
- assert.match(elements.get('home-check').textContent,/云函数已连接 · 2 个模块/)
+ assertCustomerView(elements.get('body').innerHTML)
  file=''
  assert(await api.syncHomeModules())
  assert(!body.innerHTML.includes('module-bg'))
- assert.match(elements.get('home-check').textContent,/暂无已配置/)
+ assertCustomerView(elements.get('body').innerHTML)
 })
 test('home falls back to the live model and reports a failed read accurately',async()=>{
  const {api,context,elements}=loadPreview('?demo=1&check=home')
  const client={models:{home_modules:{list:async()=>({data:{records:[{name:'应用库',key:'apps',backgroundImageFile:'https://test/b.jpg'}]}})}}}
  context.cloudbase={init:()=>client}
  assert(await api.syncHomeModules())
- assert.match(elements.get('home-check').textContent,/数据模型已连接/)
+ assertCustomerView(elements.get('body').innerHTML)
  assert.match(elements.get('body').innerHTML,/https:\/\/test\/b.jpg/)
  client.models={}
  assert.equal(await api.syncHomeModules(),false)
- assert.match(elements.get('home-check').textContent,/未能读取/)
+ assert(elements.get('body').innerHTML.includes('https://test/b.jpg'))
+ assertCustomerView(elements.get('body').innerHTML)
 })
 test('image resolver handles legacy URLs, file arrays, partial failures and native cloud IDs',async()=>{
  const {resolve,source}=require('../utils/home-backgrounds')
@@ -649,7 +681,7 @@ test('banner check reads only published slides in order, handles photos, clears 
  },getTempFileURL:async()=>({fileList:[{fileID:'cloud://file',tempFileURL:'https://test/banner.png'}]})})}
  assert(await api.syncDisplay('banners'))
  const body=elements.get('body'),html=body.innerHTML
- assert.match(html,/CloudBase · 2 张轮播/);assert.match(html,/https:\/\/test\/banner.png/)
+ assertCustomerView(html);assert.equal((html.match(/class="slide[ "]/g)||[]).length,2);assert.match(html,/https:\/\/test\/banner.png/)
  assert(html.indexOf('第一&lt;图&gt;')<html.indexOf('后面'));assert(!html.includes('隐藏'))
  assert.match(html,/data-act="banner" data-i="0"/)
  rows=[];assert(await api.syncDisplay('banners'));assert(!body.innerHTML.includes('class="banner"'))
@@ -662,7 +694,7 @@ test('brand matching keeps product identity and series, unmapped names retain lo
  }})}
  assert(await api.syncDisplay('brands'))
  const html=elements.get('body').innerHTML
- assert.match(html,/Devcon 已匹配/);assert.match(html,/云端中文介绍/);assert.match(html,/https:\/\/test\/logo.png/)
+ assertCustomerView(html);assert.match(html,/Devcon/);assert.match(html,/云端中文介绍/);assert.match(html,/https:\/\/test\/logo.png/)
  const detail=api.PAGES['product-detail'].render({}, {id:api.PRODUCTS.find(p=>p.brand==='devcon').id})
  assert.match(detail,/class="detail-brand-logo"[^>]+https:\/\/test\/logo.png/)
  const p=api.PAGES.products
