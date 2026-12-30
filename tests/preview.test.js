@@ -1042,3 +1042,55 @@ test('library cards use centered titles and pictures open as documents alongside
  api.go('kb-doc',{id:'w'})
  assert.match(body(),/training.docx.*打开文档/s)
 })
+
+test('live catalog photos follow the record through search, details, refresh, replacement and removal', async()=>{
+ const {api,context}=loadPreview('?demo=1&role=certified&v=981f9cd&tab=products')
+ const rows=[
+  {_id:'x',code:'same',brand:'Other',name:'No image',series:'Tools'},
+  {_id:'orange',code:'same',brand:'Chockfast',name:'Orange',series:'垫块',productImages:JSON.stringify([{fileId:'cloud://test/Orange 1.png'}])},
+  {_id:'guard',code:'unique',brand:'Devcon',name:'High Load',series:'涂层',skuInfo:'11490｜30lb',productImages:'cloud://test/guard'},
+  {_id:'hidden',visible:false,name:'隐藏',productImages:'cloud://test/hidden'},
+  {_id:'private',accessScope:'staff',name:'内部',brand:'Devcon',productImages:'https://test/private.jpg'}
+ ]
+ const calls=[]
+ const client={models:{product:{list:async({select})=>{
+  assert.equal(select.productImages,true)
+  return {data:{records:rows}}
+ }}},getTempFileURL:async({fileList})=>{
+  calls.push([...fileList])
+  return {fileList:[...fileList].reverse().map(fileID=>({fileID,tempFileURL:'https://test/'+(fileID.endsWith('guard')?'guard':'orange')+'.jpg?a=1&b=2'}))}
+ }}
+ context.cloudbase={init:()=>client}
+ const list=kw=>api.PAGES.products.results({...api.PAGES.products.init({brandName:'Chockfast'}),kw})
+ const detail=id=>api.PAGES['product-detail'].render({},{id})
+ assert.ok(await api.syncProductsFromCloudBase())
+ assert.deepEqual(calls,[['cloud://test/Orange 1.png','cloud://test/guard']])
+ assert.match(list(''),/product-photo" src="https:\/\/test\/orange.jpg\?a=1&amp;b=2/)
+ assert.match(list('Orange'),/data-q="\{&quot;id&quot;:&quot;orange&quot;\}"/)
+ assert.match(list('11490'),/product-photo" src="https:\/\/test\/guard.jpg/)
+ assert.match(detail('orange'),/product-hero.*data-act="preview".*orange.jpg/)
+ assert.doesNotMatch(detail('x')+detail('private')+list('内部'),/product-photo|cloud:\/\/|图片待 ITW|private.jpg/)
+ assert.match(detail('unique'),/guard.jpg.*\n[^]*11490/)
+ api.S.user.role='guest'
+ assert.doesNotMatch(detail('orange')+list('Orange'),/orange.jpg/)
+ api.S.user.role='certified'
+ rows[1].productImages={url:'https://test/new photo.jpg'}
+ rows[2].productImages=[]
+ assert.ok(await api.syncProductsFromCloudBase())
+ assert.match(detail('orange'),/new%20photo.jpg/)
+ assert.doesNotMatch(detail('unique')+list('11490'),/guard.jpg|product-photo/)
+})
+
+test('product photo lookup tolerates missing files and partial batches without mixing products',async()=>{
+ const {productPhotos}=require('../utils/home-backgrounds')
+ const records=Array.from({length:51},(_,i)=>({productImages:{fileID:'cloud://test/'+i}}))
+ records[0].productImages.url='https://test/backup'
+ records.push({productImages:'javascript:alert(1)'},{productImage:'https://test/old'},{productImages:[]})
+ const photos=await productPhotos(records,async({fileList})=>{
+  if(fileList.length===50) throw Error('unavailable')
+  return {data:{fileList:[{file_id:fileList[0],download_url:'https://test/50'}]}}
+ })
+ assert.equal(photos[0],'https://test/backup')
+ assert.equal(photos[1],'')
+ assert.deepEqual(photos.slice(50),['https://test/50','','https://test/old',''])
+})

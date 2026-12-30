@@ -277,6 +277,12 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); fon
 .main { flex: 1; min-width: 0; padding: 12px 12px 110px; }
 .tile { background: #fff; border-radius: 8px; overflow: hidden; cursor: pointer; }
 .tile .ph { height: 80px; }
+.product-photo { display:block; width:100%; height:112px; padding:6px; box-sizing:border-box; object-fit:contain; background:#fff; }
+.product-hero { display:block; width:100%; padding:0; border:0; cursor:zoom-in; }
+.product-hero .product-photo { height:234px; padding:12px; }
+.product-tile { min-width:0; display:flex; flex-direction:column; justify-content:center; overflow-wrap:anywhere; }
+.product-tile .tt { padding-top:10px; }
+.product-tile .ts { padding-bottom:12px; }
 .kb-company-list .tile .tt { font-size:16px; padding:14px 14px 5px; }
 .kb-company-list .tile .ts { font-size:13px; padding:0 14px 14px; line-height:1.6; color:#62585c; }
 .tile .tt { padding: 7px 8px 0; font-size: 12px; font-weight: 600; line-height: 1.4; }
@@ -488,7 +494,7 @@ button.file[data-act="preview"]:has(img) { padding:5px; }
       <ul class="qa">
         <li><b>产品分类</b>：按表格做成 品牌 &gt; 产品系列 &gt; 产品，代替原来的“聚合物/流体”。</li>
         <li><b>多语言</b>：表格目前只有中文，先只做中文；数据结构留了位置，拿到英文等译文后再加语言切换。</li>
-        <li><b>产品图</b>：表里只有文件名（如 30000.jpg），图片还没给，先用占位图。</li>
+        <li><b>产品图</b>：从产品库的「产品图片」读取，点击详情页主图可查看大图。</li>
         <li><b>可删除的产品</b>：标了“可删除（不在手册中）”的产品暂时保留，等 ITW 确认是否下架。</li>
         <li><b>市场对应行业</b>：工业维修与保养→重工、工业清洗与润滑→流体、新能源→风能，其余同名，待确认。</li>
         <li><b>认证审核（上线后）</b>：提交认证后先保持普通会员并显示“审核中”，销售在 CRM 中确认后升级。</li>
@@ -526,7 +532,7 @@ button.file[data-act="preview"]:has(img) { padding:5px; }
 <script src="web/attachment-preview.js?v=dc6d9a49"></script>
 <script src="utils/detail-path.js"></script>
 <script src="utils/attachment-names.js"></script>
-<script src="utils/home-backgrounds.js"></script>
+<script src="utils/home-backgrounds.js?v=product1"></script>
 <script src="utils/knowledge.js?v=kb4"></script>
 <script src="utils/display-content.js?v=brands2"></script>
 <script>window.ITW_LOGO = "images/itw-logo.png";</script>
@@ -1325,6 +1331,11 @@ const mediaFileIds = [
 
   document.addEventListener('error', e => {
     const img = e.target;
+    if (img.classList?.contains?.('product-photo')) {
+      // A failed photo should never mask the product name, specifications or other photos.
+      (img.closest('.product-hero') || img).remove();
+      return;
+    }
     if (img.classList?.contains?.('module-bg')) {
       img.hidden = true;
       img.parentElement?.classList.remove('has-photo');
@@ -1530,7 +1541,7 @@ const mediaFileIds = [
   function isApplicationProduct(app, product) {
     return Boolean(product.cloudId && (
       app.targetProduct === product.cloudId ||
-      app.relatedProductCodes?.includes(product.id)
+      app.relatedProductCodes?.includes(product.recordCode || product.id)
     ));
   }
   // 只调整本应用的展示顺序，其他产品继续按产品库的顺序排列。
@@ -1551,6 +1562,14 @@ const mediaFileIds = [
     ).join('')}<span aria-current="page">${esc(title)}</span></nav>`;
   }
 
+  function productPhoto(p, detail = false) {
+    if (!p.photo || !can('registered') || !can(p.access === 'guest' ? 'public' : p.access)) return '';
+    const src = esc(p.photo), name = esc(p.name);
+    const img = `<img class="product-photo" src="${src}" alt="${name} 产品图" decoding="async" ${detail ? '' : 'loading="lazy"'}>`;
+    return detail
+      ? `<button type="button" class="card product-hero" data-act="preview" data-kind="image" data-name="${name}" data-url="${src}" aria-label="查看${name}大图">${img}</button>`
+      : img;
+  }
   function productPosition(brand, brandName, series) {
     const index = Math.max(0, BRANDS.findIndex(b => b.id === brand || (brandName && window.itwDisplay.key(b.name) === window.itwDisplay.key(brandName))));
     const list = PRODUCTS.filter(p => p.brand === BRANDS[index]?.id);
@@ -1740,7 +1759,7 @@ const mediaFileIds = [
       },
       results(st) {
         if (!BRANDS.length) return '<div class="empty">暂无可显示的产品</div>';
-        const tile = (p, sub) => `<div class="tile" data-go="product-detail" data-q='{"id":"${p.id}"}'><div class="ph">产品图</div><div class="tt">${esc(p.name)}</div><div class="ts">${esc(sub)}</div></div>`;
+        const tile = (p, sub) => `<div class="tile product-tile" data-go="product-detail" data-q="${esc(JSON.stringify({id:p.id}))}">${productPhoto(p)}<div class="tt">${esc(p.name)}</div><div class="ts">${esc(sub)}</div></div>`;
         if (st.kw) {
           const k = st.kw.toLowerCase();
           const r = PRODUCTS.filter(p => searchEngine.matches(k,searchEngine.productText(p,brandOf(p.brand))));
@@ -1763,7 +1782,7 @@ const mediaFileIds = [
         st.consult = 'inquiry'; st.consultQ = { tab: 0, product: p.id };
         const txt = t => `<div style="color:#555;line-height:1.7;font-size:13px;white-space:pre-wrap">${esc(t)}</div>`;
         return `${trail(st, 'product-detail', p, p.name)}<div class="pad">
-          <div class="card ph" style="height:220px;flex-direction:column">产品图<span class="mut">${esc(p.skus[0] && p.skus[0].img || '')}（图片待 ITW 提供）</span></div>
+          ${productPhoto(p,true)}
           <div class="card cp"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><img class="detail-brand-logo" alt="${esc(b.name)}" ${b.logo ? `src="${esc(b.logo)}"` : 'hidden'} style="height:22px;max-width:70px;object-fit:contain"><span class="mut">${esc(b.name + ' ' + b.cn)} · ${esc(p.series)}</span>${p.isNew ? '<span class="tagx" style="background:#8A1538;color:#fff">新品</span>' : ''}</div>
             <div style="font-size:17px;font-weight:600;margin-bottom:6px">${esc(p.name)}</div>
             <div class="pst">产品概述</div>${txt(p.intro || '待补充')}
@@ -1844,7 +1863,7 @@ const mediaFileIds = [
       }),
       render(st, q) {
         const u = S.user;
-        const prodSel = req => row('选择产品', req, `<select id="i-product" name="product"><option value="">-请选择-</option>${PRODUCTS.map(p => `<option value="${p.id}" ${q.product === p.id ? 'selected' : ''}>${esc(p.brandName + ' ' + p.name)}</option>`).join('')}</select>`);
+        const prodSel = req => row('选择产品', req, `<select id="i-product" name="product"><option value="">-请选择-</option>${PRODUCTS.map(p => `<option value="${esc(p.recordCode || p.id)}" ${q.product === p.id ? 'selected' : ''}>${esc(p.brandName + ' ' + p.name)}</option>`).join('')}</select>`);
         const appSel = req => row('选择应用', req, `<select id="i-app" name="app"><option value="">-请选择-</option>${APPS.map(a => `<option value="${a.id}" ${q.app === a.id ? 'selected' : ''}>${esc(a.sub.name + ' · ' + a.name)}</option>`).join('')}</select>`);
         const contact = row('姓名', true, `<input type="text" id="i-name" name="name" value="${esc(u.name || '')}" placeholder="请输入">`) + row('手机', true, `<input type="tel" id="i-phone" name="phone" value="${esc(u.phone || '')}" placeholder="请输入">`) + row('公司', true, `<input type="text" id="i-company" name="company" value="${esc(u.company || '')}" placeholder="请输入">`) + row('邮箱', true, `<input type="email" id="i-email" name="email" value="${esc(u.email || '')}" placeholder="请输入">`);
         const provs = Object.keys(REGIONS), cities = st.prov ? Object.keys(REGIONS[st.prov]) : [], dists = st.prov && st.city ? REGIONS[st.prov][st.city] : [];
@@ -1955,7 +1974,7 @@ const mediaFileIds = [
           <div class="card cp"><div style="font-size:17px;font-weight:600;margin-bottom:6px">2026 ITW PPF 技术交流会</div><div style="color:#555;line-height:1.8;font-size:13px">时间：2026年11月18日<br>地点：苏州<br>内容：新品发布、行业应用案例分享、现场施工演示（测试内容）。</div></div>
           <div class="st">快速入口</div><div style="display:flex;gap:8px;margin-bottom:12px">${[['风能方案', 'apps'], ['产品库', 'products']].map(e => `<div class="card cp tap" style="flex:1;margin:0;text-align:center;color:#8A1538;font-weight:600" data-tab="${e[1]}">${e[0]}</div>`).join('')}<div class="card cp tap" style="flex:1;margin:0;text-align:center;color:#8A1538;font-weight:600" data-act="article" data-t="往期回顾">往期回顾</div></div>
           <div class="st">往届活动回顾</div><div class="card ph" style="height:170px"><div class="play">▶</div>往届活动回顾</div>
-          <div class="st">活动推荐产品</div><div class="g2">${prods.map(p => `<div class="tile" data-go="product-detail" data-q='{"id":"${p.id}"}'><div class="ph">产品缩略图</div><div class="tt" style="padding-bottom:8px">${esc(p.name)}</div></div>`).join('')}</div>
+          <div class="st">活动推荐产品</div><div class="g2">${prods.map(p => `<div class="tile product-tile" data-go="product-detail" data-q="${esc(JSON.stringify({id:p.id}))}">${productPhoto(p)}<div class="tt" style="padding-bottom:8px">${esc(p.name)}</div></div>`).join('')}</div>
           <div class="card lrow" style="margin-top:12px" data-go="kb-doc" data-q='{"id":"wind-0-d0"}'><div style="display:flex;align-items:center;gap:10px"><span class="fico" style="margin:0">PDF</span>活动日程（PDF）</div><span style="font-size:22px;color:#bbb">›</span></div>
           <button class="btnp" data-go="inquiry" data-q='{"tab":2}'>立即报名</button>
         </div>`;
@@ -2572,7 +2591,9 @@ const mediaFileIds = [
   document.addEventListener('error',e=>{if(e.target.tagName==='VIDEO'){const p=e.target.parentElement;if(!p.querySelector('.video-error'))p.insertAdjacentHTML('beforeend','<div class="cp video-error">视频暂时无法播放，请稍后重试</div>');}},true);
 
   // ITW 产品库：从 CloudBase product 模型读取
+  let productRequest = 0;
   async function syncProductsFromCloudBase() {
+    const request = ++productRequest;
     try {
       if (!connectCloudBase()) return;
       const records = [];
@@ -2580,7 +2601,8 @@ const mediaFileIds = [
 
       while (true) {
         const result = await cloudApp.models.product.list({
-          select: { $master: true, targetApplication: { _id: true } },
+          select: { $master: true, productImages: true, targetApplication: { _id: true } },
+          orderBy: [{ _id: 'asc' }],
           filter: { where: {} },
           pageSize: 100,
           pageNumber,
@@ -2684,9 +2706,13 @@ const mediaFileIds = [
         return 'registered';
       };
 
-      const normalized = records
-        .filter(r => isVisible(r.visible))
-        .map(r => {
+      const visible = records.filter(r => isVisible(r.visible));
+      const codeCounts = new Map();
+      for (const r of visible) codeCounts.set(r.code, (codeCounts.get(r.code) || 0) + 1);
+      // Keep photo lookup independent of SKU count. The resolver maps signed URLs by file ID.
+      const photos = await window.itwHomeImages.productPhotos(visible, options => cloudApp.getTempFileURL(options));
+      if (request !== productRequest) return false;
+      const normalized = visible.map((r, index) => {
           const brandName = String(r.brand || '').trim();
 
           const brandKey = window.itwDisplay.key(brandName);
@@ -2697,16 +2723,11 @@ const mediaFileIds = [
             r.skuInfo || r.skus || r.sku
           );
 
-          const productImage =
-            r.productImage || r.image || r.img || '';
-
-          if (productImage && skus.length) {
-            skus[0].img = productImage;
-          }
-
           return {
-            id: r.code || r._id,
+            // Two distinct records may have the same product code. Only disambiguate those routes.
+            id: r.code && codeCounts.get(r.code) === 1 ? r.code : r._id,
             cloudId: r._id,
+            photo: photos[index],
             recordCode: r.code,
             targetApplication: relationId(r, "targetApplication"),
             name: r.name || '未命名产品',
