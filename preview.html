@@ -1724,7 +1724,7 @@ const mediaFileIds = [
         // [key, 名称, 说明, 主色, 浅底]；模块顺序和内容来自后台配置
         const MODS = homeConfig.homeModules();
         const guest = S.user.role === 'guest';
-        const badge = k => k === 'apps' ? '<span class="mbadge">可预览</span>' : k === 'mall' ? '<span class="mbadge ext">外部商城</span>' : guest && k !== 'event' ? `<span class="mbadge">${svg('lock')}注册</span>` : '';
+        const badge = k => k === 'apps' ? '' : k === 'mall' ? '<span class="mbadge ext">外部商城</span>' : guest && k !== 'event' ? `<span class="mbadge">${svg('lock')}注册</span>` : '';
         return `${bannerHtml()}
           ${guest ? `<div class="notice" data-go="register" data-q='{"role":"member"}'><span>注册会员，解锁全部专属服务</span><b>去注册</b></div>` : ''}
           <div class="mods">${MODS.map(m => `<div class="mod${m.backgroundImage ? ' has-photo' : ''}" style="--c:${esc(m.color)};--tint:${esc(m.tint)};background:${esc(m.background || '#fff')}" data-act="module" data-k="${esc(m.key)}">${m.backgroundImage ? `<img class="module-bg" data-name="${esc(m.name)}" src="${esc(m.backgroundImage)}" alt=""><div class="module-shade"></div>` : ''}<div class="mi">${svg(m.icon) || ''}</div><div class="mn">${esc(m.name)}</div><div class="ms">${esc(m.sub)}</div>${badge(m.key)}</div>`).join('')}</div>`;

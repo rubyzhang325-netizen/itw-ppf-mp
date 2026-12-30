@@ -591,6 +591,19 @@ test('customer links and old review links keep navigation without diagnostics',(
   }
  }
 })
+test('application home tile has no preview or registration badge for any role',()=>{
+ const {api}=loadPreview('?demo=1&role=certified&v=981f9cd')
+ for(const role of ['guest','member','certified','staff']){
+  api.S.user={role}
+  const html=api.PAGES.index.render()
+  const tile=key=>html.split('data-k="'+key+'">')[1].split('data-act="module"')[0]
+  assert.match(tile('apps'),/应用库.*按行业查找应用方案/)
+  assert.doesNotMatch(tile('apps'),/mbadge|可预览|注册/)
+  assert.equal(tile('products').includes('mbadge'),role==='guest')
+  assert.match(tile('mall'),/外部商城/)
+ }
+})
+
 test('home replaces only known staging labels and retains updated content',async()=>{
  const {api,context,elements}=loadPreview('?demo=1&role=certified')
  const modules=[{key:'products',name:'产品库',sub:'产品库解释'},{key:'event',name:'活动专题',sub:'后台用控件搭建的页面'},{key:'inquiry',name:'需求咨询',sub:'后台联动测试'}]
