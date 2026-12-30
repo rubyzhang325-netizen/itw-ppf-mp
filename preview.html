@@ -200,11 +200,8 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-ui); fon
 .app-main-media { height: 140px; }
 .app-main-media.has-image, .preview-gate .app-main-media.has-image { height: auto; }
 .app-main-media.has-image .media-img { width: 100%; height: auto; object-fit: contain; }
-.sound-card .app-video { height:auto; aspect-ratio:16 / 9; object-fit:contain; }
-.sound-controls { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 14px; }
-.sound-controls span { min-width:0; overflow-wrap:anywhere; font-size:14px; }
-.sound-controls button { background:#8a1538; color:white; border:none; padding:10px 16px; min-height:42px; font:inherit; font-size:14px; border-radius:22px; flex:none; cursor:pointer; }
-.sound-controls button:disabled { background:#f3f1f2; color:#686167; }
+.app-video.video-fit { height:auto; aspect-ratio:16 / 9; object-fit:contain; }
+.video-caption { display:block; padding:10px 14px; overflow-wrap:anywhere; font-size:14px; }
 .audio-note { font-size:14px; line-height:1.65; color:#5c5256; margin:0 0 12px; }
 .app-video { width: 100%; height: 180px; display: block; object-fit: cover; background: #111; }
 .play { width: 44px; height: 44px; border-radius: 50%; background: rgba(0,0,0,.45); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 18px; margin-bottom: 6px; }
@@ -1707,7 +1704,7 @@ const mediaFileIds = [
     st.fav = {type:video?'video':'doc',id:x.id,title:x.title,sub:'专属知识库 > '+x.kind,page,q:{id:x.id}};
     const cover = x.cover ? `<img src="${esc(x.cover)}" style="display:block;width:100%" alt="">` : '';
     let media = cover, button = '';
-    if (x.file && video) media = videoHtml([{src:x.file,title:x.kind,poster:x.cover}], '', true);
+    if (x.file && video) media = videoPlayer({src:x.file, title:x.title, poster:x.cover}, true);
     else if (x.file && x.picture) {
       media = `<button type="button" class="file" style="padding:0" data-act="preview" data-kind="image" data-name="${esc(x.title)}" data-url="${esc(x.file)}"><img style="display:block;width:100%;height:auto;aspect-ratio:auto" src="${esc(x.file)}" alt="${esc(x.title)}"><span class="mut">查看大图</span></button>`;
     } else if (x.file) {
@@ -1754,7 +1751,7 @@ const mediaFileIds = [
       render() {
         return `<div class="pad">
           <div class="st">1　测试手机声音</div>
-          <p class="audio-note">调高媒体音量，点「有声播放」，应听到三声提示音。</p>
+          <p class="audio-note">点击视频内的播放键，用小喇叭打开声音，应听到三声提示音。</p>
           ${videoHtml([{src:'demo/audio-check.mp4', title:'提示音测试片'}], '', true)}
           <div class="st">2　电子油泵 · 应用原片</div>
           <div id="audio-cloud">${audioOriginal()}</div>
@@ -2142,52 +2139,29 @@ const mediaFileIds = [
     return videoHtml(clips, '', true) + '<p class="audio-note">若只能听到测试片，请核对原视频是否带有可播放的音轨。</p>';
   }
 
-  function videoHtml(items, title, soundControls = false) {
+  function videoPlayer(v, fit) {
+    const poster = v.poster ? ` poster="${esc(v.poster)}"` : '';
+    return `<video class="app-video${fit ? ' video-fit' : ''}" aria-label="${esc(v.title || '视频')}" src="${esc(v.src)}"${poster} controls playsinline webkit-playsinline preload="metadata"></video>`;
+  }
+
+  function videoHtml(items, title, fit = false) {
     if (!items.length) return '';
     return (title ? `<div class="st">${title}</div>` : '') + items.map(v => {
-      const caption = soundControls
-        ? `<div class="sound-controls"><span>${esc(v.title)}</span><button type="button" data-act="video-sound">有声播放</button></div>`
+      const caption = !v.title ? '' : fit
+        ? `<span class="video-caption">${esc(v.title)}</span>`
         : `<div class="cp">${esc(v.title)}</div>`;
-      return `<div class="card${soundControls ? ' sound-card' : ''}"><video class="app-video" src="${esc(v.src)}" ${v.poster?`poster="${esc(v.poster)}"`:''} controls playsinline webkit-playsinline preload="metadata"></video>${caption}</div>`;
+      return `<div class="card">${videoPlayer(v, fit)}${caption}</div>`;
     }).join('');
   }
 
-  function updateSoundButton(video) {
-    const button = video.closest('.sound-card')?.querySelector('[data-act="video-sound"]');
-    if (!button) return;
-    // 只在浏览器明确提供音轨列表时判断，未实现此接口的设备仍然允许有声播放。
-    const noAudio = video.readyState >= 2 && video.audioTracks?.length === 0;
-    button.disabled = noAudio;
-    button.textContent = noAudio ? '原片无音轨' : video.paused || video.ended ? '有声播放'
-      : video.muted || video.volume === 0 ? '打开声音' : '静音';
-  }
-  for (const event of ['loadeddata','playing','pause','ended','volumechange']) {
-    document.addEventListener(event, e => {
-      const video = e.target;
-      if (video.tagName !== 'VIDEO' || !video.closest('.sound-card')) return;
-      if (event === 'playing') {
-        document.querySelectorAll('.sound-card video').forEach(other => {
-          if (other !== video && !other.paused) other.pause();
-        });
-      }
-      updateSoundButton(video);
-    }, true);
-  }
-  async function toggleVideoSound(video) {
-    if (!video.paused && !video.ended && !video.muted && video.volume > 0) {
-      video.muted = true;
-    } else {
-      // 播放和解除静音在同一次用户点击内执行，避免自动播放限制。
-      video.muted = false;
-      if (video.volume === 0) { try { video.volume = 1; } catch (_) {} }
-      try {
-        if (video.paused || video.ended) await video.play();
-      } catch (err) {
-        if (err.name !== 'AbortError') toast('请点视频内的播放键，并检查手机媒体音量');
-      }
-    }
-    updateSoundButton(video);
-  }
+  // 音量和静音交给播放器。切换应用视频时继续暂停上一条。
+  document.addEventListener('playing', e => {
+    const video = e.target;
+    if (video.tagName !== 'VIDEO' || !video.matches('.app-video.video-fit')) return;
+    document.querySelectorAll('.app-video.video-fit').forEach(other => {
+      if (other !== video && !other.paused) other.pause();
+    });
+  }, true);
 
   function marketMultiHtml(value) {
     const ids=(value||[]).map(v=>typeof v==='string'?v:v.segmentId);
@@ -2358,7 +2332,6 @@ const mediaFileIds = [
       case 'remove-sector': {const form=t.closest('form');const input=Array.from(form.elements).find(el=>el.name==='industrySelections'&&el.value===d.id);if(input)input.checked=false;form.querySelector('.market-summary').innerHTML=selectedHtml(new FormData(form).getAll('industrySelections'));return;}
       case 'back': return back();
       case 'parent': return jumpTo(f.ps.parents?.[+d.i]);
-      case 'video-sound': return toggleVideoSound(t.closest('.sound-card').querySelector('video'));
       case 'sync': {
         if ((kbActive(f.page) || f.page==='search') && can('certified')) {
           if (kbState==='loading') return;

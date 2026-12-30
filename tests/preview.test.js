@@ -57,7 +57,7 @@ test('old inline consultation position now renders additional video area includi
  const {api}=loadPreview();api.S.user={role:'member'};const p=api.PRODUCTS[0]
  const empty=api.PAGES['product-detail'].render({},{id:p.id});assert.match(empty,/更多视频资料/);assert.match(empty,/暂无更多视频资料/);assert(!empty.includes('data-go="inquiry"'))
  p.additionalVideos=[{title:'施工演示',src:'https://test/a.mp4'},{title:'维护说明',src:'https://test/b.mp4'}]
- const html=api.PAGES['product-detail'].render({},{id:p.id});assert.equal((html.match(/<video /g)||[]).length,2);assert.match(html,/施工演示/);assert(!html.includes('暂无更多视频资料'))
+ const html=api.PAGES['product-detail'].render({},{id:p.id});assert.equal((html.match(/<video /g)||[]).length,2);assert.match(html,/施工演示/);assertNativePlayer(html);assert(!html.includes('暂无更多视频资料'))
 })
 test('guest application list and detail use inline teaser without full-screen mask or restricted data',()=>{
  const {api,elements}=loadPreview();api.S.user={role:'guest'};const a=api.APPS[0]
@@ -342,35 +342,33 @@ test('apps navigation follows both cloud sort fields and visibility without movi
  assert.match(html(),/暂无可显示的行业/)
 })
 
-test('application audio button starts in a gesture, unmutes and pauses other clips',async()=>{
+function assertNativePlayer(html) {
+ const players=html.match(/<video\b[^>]*>/g)||[]
+ assert.ok(players.length)
+ for(const player of players){
+  assert.match(player,/\bcontrols\b/)
+  assert.match(player,/\bplaysinline\b/)
+  assert.doesNotMatch(player,/\s(?:muted|autoplay)(?:[\s=>])/)
+ }
+ assert.doesNotMatch(html,/sound-controls|video-sound|<button[^>]*>(?:有声播放|打开声音|静音|原片无音轨)<\/button>/)
+}
+
+test('video playback uses native sound controls and still pauses the previous clip',()=>{
  const {api,events,elements,context}=loadPreview('?demo=1&role=certified&check=audio')
  assert.equal(api.S.stack.at(-1).page,'audio-check')
  const html=elements.get('body').innerHTML
  assert.match(html,/demo\/audio-check\.mp4/)
- assert.doesNotMatch(html,/<video[^>]*\b(muted|autoplay)\b/)
- const button={dataset:{act:'video-sound'},closest:()=>card}
- const card={querySelector:q=>q==='video'?video:button}
- let plays=0
- const video={tagName:'VIDEO',muted:true,paused:true,volume:0,readyState:3,closest:()=>card,
-   play(){assert.equal(this.muted,false);assert.equal(this.volume,1);plays++;this.paused=false}}
+ assertNativePlayer(html)
+ const video={tagName:'VIDEO',matches:s=>s==='.app-video.video-fit',muted:true,volume:0.3,paused:false}
  const other={paused:false,pause(){this.paused=true}}
  context.document.querySelectorAll=()=>[video,other]
- const click=()=>events.click[0]({target:{closest:()=>button}})
- const playing=click()
- assert.equal(plays,1)
- await playing
  events.playing[0]({target:video})
  assert.equal(other.paused,true)
- assert.equal(button.textContent,'静音')
- await click()
  assert.equal(video.muted,true)
- await click()
+ assert.equal(video.volume,0.3)
+ video.muted=false
+ events.playing[0]({target:video})
  assert.equal(video.muted,false)
- assert.equal(plays,1)
- video.audioTracks=[]
- events.loadeddata[0]({target:video})
- assert.equal(button.textContent,'原片无音轨')
- assert.equal(button.disabled,true)
 })
 
 test('audio demo uses the live pump attachment, handles failure and respects access',async()=>{
@@ -386,9 +384,9 @@ test('audio demo uses the live pump attachment, handles failure and respects acc
  assert.equal(await api.syncCatalog(),true)
  const html=()=>elements.get('audio-cloud').innerHTML
  assert.match(html(),/real\.mp4/)
- assert.match(html(),/有声播放/)
+ assertNativePlayer(html())
  const normal=api.PAGES['app-detail'].render({},{id:'pump'})
- assert.match(normal,/有声播放/)
+ assertNativePlayer(normal)
  assert.doesNotMatch(normal,/audio-check\.mp4/)
  api.S.user={role:'guest'}
  await api.syncCatalog()
@@ -974,6 +972,8 @@ test('knowledge demo opens the published company article and training files with
  api.go('kb-video',{id:'c'})
  checkBackArrow()
  assert.match(body(),/<video[^>]+test.mp4[^>]+controls/)
+ assertNativePlayer(body())
+ assert.doesNotMatch(body(),/video-caption|>视频<\/div>/)
  await back()
  assert.equal(api.S.stack.at(-1).q.type,'video')
  api.go('search')
