@@ -124,6 +124,11 @@ test('native search refreshes after loading cloud relations and opens cloud deta
  assert.equal(matched.length,1)
  page.open({currentTarget:{dataset:{i:1,j:page.data.groups[1].list.indexOf(matched[0])}}})
  assert.equal(url,'/pages/app-detail/app-detail?cloud=1&id=pump')
+ page.search('电子油泵')
+ const products=page.data.groups[0].list
+ assert.equal(products.filter(r=>r.title==='HA1460').length,1)
+ page.open({currentTarget:{dataset:{i:0,j:products.findIndex(r=>r.title==='HA1460')}}})
+ assert.equal(url,'/pages/product-detail/product-detail?cloud=1&id=p')
 })
 
 test('native CloudBase photos, image files and PDF open in viewers and respect membership',async()=>{

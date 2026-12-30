@@ -1123,3 +1123,84 @@ test('product transport recovery replaces incomplete model pages, obeys read den
  assert.equal(reads,4)
  assert.equal(api.PRODUCTS.length,101)
 })
+
+test('the original customer URL matches the same links in global and product search, once per record',async()=>{
+ const {api,events,elements}=loadPreview('?demo=1&role=certified&v=981f9cd')
+ const pump={id:'pump',cloudId:'a',name:'电子油泵',ind:{name:'交通'},sub:{name:'汽车电子'},
+  desc:'控制器防护',access:'certified',targetProduct:'primary',relatedProductCodes:['M','s','H','PRIVATE'],
+  attachmentFiles:[{name:'灌封说明书.pdf',url:'https://example.org/privateAddress'}],
+  attachmentVideos:[{name:'油泵演示.mp4'}],resources:[{kind:'article',title:'壳体实录'},
+   {kind:'ach',title:'员工专有手册',access:'staff'},{kind:'document',title:'撤回说明',visible:false}]}
+ const product=(id,name,recordCode,extra={})=>({id,cloudId:id,name,recordCode,access:'registered',brandName:'Plexus',
+  series:'灌封胶',skus:[],markets:[],fields:[],...extra})
+ api.PRODUCTS.splice(0,api.PRODUCTS.length,
+  product('side','其他胶','S'),product('reverse','反向关联','R',{targetApplication:'a'}),
+  product('primary','HA1460','M',{targetApplication:'a',skus:[{code:'014957',size:'50ml',img:'secretPath'}],
+    fields:['仪表板'],usage:'双管混合',intro:'耐盐雾',videos:[{title:'操作演示'}]}),
+  product('hidden','下架产品','H',{visible:false}),product('private','内部产品','PRIVATE',{access:'staff'}),
+  product('unrelated','同品牌无关产品','Z'))
+ api.APPS.splice(0,api.APPS.length,pump,{...pump,id:'bridge',cloudId:'b',name:'另一个应用',targetProduct:'primary',
+  relatedProductCodes:['Z'],desc:'',resources:[],attachmentFiles:[],attachmentVideos:[]})
+ const search=kw=>api.PAGES.search.results({kw})
+ const list=kw=>api.PAGES.products.results({kw,brand:0,cat:0})
+ for(const kw of ['电子油泵','控制器防护','灌封说明书','油泵演示','壳体实录']){
+  for(const html of [search(kw),list(kw)]){
+   assert.equal(html.split('HA1460').length,2,kw)
+   assert.match(html,/其他胶/)
+   assert.match(html,/反向关联/)
+   assert.doesNotMatch(html,/另一个应用|同品牌无关产品|下架产品|内部产品/)
+  }
+ }
+ assert.match(search('电子油泵'),/HA1460.*其他胶.*应用方案.*电子油泵/)
+ assert.match(search('电子油泵 1460'),/HA1460.*电子油泵/)
+ assert.doesNotMatch(search('电子油泵 1460'),/其他胶|反向关联|另一个应用/)
+ for(const kw of ['014957','1460','50ml','仪表板','双管混合','耐盐雾','操作演示'])
+  assert.match(search(kw),/HA1460.*电子油泵/)
+ for(const kw of ['员工专有手册','撤回说明','secretPath','privateAddress'])
+  assert.doesNotMatch(search(kw),/data-page=/)
+ api.go('search')
+ const target={dataset:{act:'search-result',page:'product-detail',id:'primary',access:'registered'}}
+ await events.click[0]({target:{closest:()=>target}})
+ assert.match(elements.get('body').innerHTML,/HA1460[\s\S]*相关应用[\s\S]*电子油泵/)
+ api.S.user.role='guest'
+ assert.doesNotMatch(search('控制器防护')+search('灌封说明书'),/data-page=/)
+ assert.doesNotMatch(search('电子油泵'),/HA1460/)
+ api.S.user.role='certified'
+ pump.visible=false
+ assert.doesNotMatch(list('电子油泵')+search('电子油泵'),/HA1460/)
+})
+
+test('live application transport recovery respects model permissions and refreshes removed links',async()=>{
+ const {api,context}=loadPreview('?demo=1&role=certified&v=981f9cd')
+ const data={
+  industries:[{_id:'i',code:'transportation',name:'交通'}],
+  application_categories:[{_id:'c',industry:'i',name:'汽车电子'}],
+  applications:[{_id:'x',applicationCategory:'c',code:'eop',name:'电子油泵',targetProduct:'m'}],
+  product:[{_id:'m',name:'HA1460',code:'HA',brand:'Plexus'}],
+  application_articles:[],application_videos:[],application_documents:[],application_ach:[]
+ }
+ const calls=[]
+ let deny=false
+ const db={collection(name){
+  calls.push(name)
+  return {where(v){assert.equal(v.visible,true);return this},field(v){assert(v._id);return this},
+   orderBy(){return this},skip(){return this},limit(){return this},get:async()=>({data:data[name]})}
+ }}
+ const models=Object.fromEntries(Object.keys(data).map(name=>[name,{list:async()=>{
+  if(deny && name==='applications')throw Object.assign(Error('Failed to fetch'),{status:403})
+  throw Error('Failed to fetch')
+ }}]))
+ context.cloudbase={init:()=>({models,database:()=>db})}
+ const search=()=>api.PAGES.search.results({kw:'电子油泵'})
+ await api.syncCatalog()
+ assert.match(search(),/HA1460.*电子油泵/)
+ data.applications[0].targetProduct=''
+ await api.syncCatalog()
+ assert.doesNotMatch(search(),/HA1460/)
+ data.applications[0].relatedProductCodes='HA'
+ await api.syncCatalog()
+ assert.match(search(),/HA1460.*电子油泵/)
+ deny=true
+ assert.equal(await api.syncIndustriesFromCloudBase(),false)
+ assert.equal(calls.filter(n=>n==='applications').length,3)
+})

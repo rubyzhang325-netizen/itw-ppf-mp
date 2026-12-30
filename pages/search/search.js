@@ -32,9 +32,9 @@ Page({
  onHide(){this.request=null;this.library=null;this.results=[];this.setData({groups:[],total:0})},
  onUnload(){this.request=null},
  search(keyword){
-  const groups=keyword?engine.search({...mock,...(auth.can('certified') && this.library || knowledge.empty())},keyword):[]
+  const groups=keyword?engine.search({...mock,...(auth.can('certified') && this.library || knowledge.empty())},keyword,auth.can):[]
   if(keyword && this.catalog){
-   const cloud=engine.search(this.catalog,keyword)
+   const cloud=engine.search(this.catalog,keyword,auth.can)
    for(const [i,type] of ['product','app'].entries()){
     const rows=cloud[i].list.map(r=>({...r,url:catalog.route(type,r.id)}))
     const names=new Set(rows.map(r=>r.title))
