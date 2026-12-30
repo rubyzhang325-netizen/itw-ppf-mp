@@ -2591,32 +2591,47 @@ const mediaFileIds = [
   document.addEventListener('error',e=>{if(e.target.tagName==='VIDEO'){const p=e.target.parentElement;if(!p.querySelector('.video-error'))p.insertAdjacentHTML('beforeend','<div class="cp video-error">视频暂时无法播放，请稍后重试</div>');}},true);
 
   // ITW 产品库：从 CloudBase product 模型读取
+  async function productRecords(client) {
+    const records = [];
+    try {
+      for (let pageNumber = 1; ; pageNumber++) {
+        const result = await client.models.product.list({
+          select: { $master: true, productImages: true, targetApplication: { _id: true } },
+          orderBy: [{ _id: 'asc' }], filter: { where: {} }, pageSize: 100, pageNumber, getCount: false
+        });
+        if (result.error) throw result.error;
+        const page = result.data?.records;
+        if (!Array.isArray(page)) throw Error('产品列表格式错误');
+        records.push(...page);
+        if (page.length < 100) return records;
+      }
+    } catch (error) {
+      // Only recover transport failures. Empty catalogs and access denials are authoritative.
+      const reason = String(error?.message || error);
+      if (typeof client.database !== 'function' ||
+          /denied|unauthori[sz]ed|forbidden|permission|无权限/i.test(reason + ' ' + error?.code) ||
+          !/failed to fetch|networkerror|network error|load failed|timeout/i.test(reason)) throw error;
+    }
+    // Keep the same browser identity. Re-read from the beginning, never mix partial pages.
+    const db = client.database();
+    const fields = { _id:true, code:true, name:true, brand:true, brandCn:true, series:true, skuInfo:true,
+      productImages:true, description:true, usage:true, markets:true, applicationFields:true, isNew:true,
+      targetApplication:true, accessScope:true, visible:true, sort:true };
+    const products = [];
+    for (;;) {
+      const result = await db.collection('product').where({visible:true}).field(fields)
+        .orderBy('_id','asc').skip(products.length).limit(100).get();
+      if (result.error || !Array.isArray(result.data)) throw result.error || Error('暂无可用产品数据');
+      products.push(...result.data);
+      if (result.data.length < 100) return products;
+    }
+  }
   let productRequest = 0;
   async function syncProductsFromCloudBase() {
     const request = ++productRequest;
     try {
       if (!connectCloudBase()) return;
-      const records = [];
-      let pageNumber = 1;
-
-      while (true) {
-        const result = await cloudApp.models.product.list({
-          select: { $master: true, productImages: true, targetApplication: { _id: true } },
-          orderBy: [{ _id: 'asc' }],
-          filter: { where: {} },
-          pageSize: 100,
-          pageNumber,
-          getCount: false
-        });
-
-        if (result.error) throw result.error;
-
-        const page = result.data?.records || [];
-        records.push(...page);
-
-        if (page.length < 100) break;
-        pageNumber++;
-      }
+      const records = await productRecords(cloudApp);
 
       // 字符串和数组统一处理
       const asList = value => {
@@ -2743,7 +2758,7 @@ const mediaFileIds = [
               .filter(Boolean).join(' / ') ||
               r.code || '',
             markets: asList(r.markets),
-            fields: asList(r.fields),
+            fields: asList(r.applicationFields || r.fields),
             isNew: isTrue(r.isNew),
             access: normalizeAccess(
               r.accessScope || r.access

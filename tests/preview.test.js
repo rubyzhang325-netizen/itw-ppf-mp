@@ -1094,3 +1094,32 @@ test('product photo lookup tolerates missing files and partial batches without m
  assert.equal(photos[1],'')
  assert.deepEqual(photos.slice(50),['https://test/50','','https://test/old',''])
 })
+
+test('product transport recovery replaces incomplete model pages, obeys read denials and refreshes photos',async()=>{
+ const {api,context}=loadPreview('?demo=1&role=certified&tab=products')
+ let failure='Failed to fetch',reads=0,skip=0
+ const first=Array.from({length:100},(_,i)=>({_id:'partial'+i,name:'旧批次',brand:'旧品牌'}))
+ const products=Array.from({length:101},(_,i)=>({_id:'prod'+i,name:'同名产品',brand:'品牌',visible:true}))
+ products[100].productImages='https://test/new.png'
+ const db={collection(name){
+  assert.equal(name,'product')
+  return {where(v){assert.equal(v.visible,true);return this},field(v){assert(v.productImages);return this},
+   orderBy(){return this},skip(n){skip=n;return this},limit(){return this},
+   get(){reads++;return {data:products.slice(skip,skip+100)}}}
+ }}
+ context.cloudbase={init:()=>({database:()=>db,models:{product:{list:async({pageNumber})=>{
+   if(pageNumber===1)return {data:{records:first}}
+   throw Error(failure)
+ }}}})}
+ assert.ok(await api.syncProductsFromCloudBase())
+ assert.equal(reads,2)
+ assert.equal(api.PRODUCTS.length,101)
+ assert.match(api.PAGES['product-detail'].render({},{id:'prod100'}),/new.png/)
+ products[100].productImages=''
+ assert.ok(await api.syncProductsFromCloudBase())
+ assert.doesNotMatch(api.PAGES['product-detail'].render({},{id:'prod100'}),/new.png/)
+ failure='Permission denied'
+ assert.ok(!await api.syncProductsFromCloudBase())
+ assert.equal(reads,4)
+ assert.equal(api.PRODUCTS.length,101)
+})
